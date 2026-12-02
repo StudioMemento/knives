@@ -97,7 +97,7 @@ for(const chapter of [0,1,2,3,4])for(const onModel of [true,false])for(const [dx
  canvas.send('pointerdown',1,170,400,10);canvas.send('pointermove',1,170+dx,400+dy,90);
  assert.equal(s.target,chapter);assert.ok(s.rotation.angleTo(new Quaternion())>1);
  canvas.send('pointerup',1,170+dx,400+dy,115);
- assert.equal(s.target,chapter);assert.equal(s.knifeRequest,null);assert.equal(s.orbit,12);assert.equal(s.interacting,false);
+ assert.equal(s.target,chapter);assert.equal(s.knifeDestination,null);assert.equal(s.orbit,12);assert.equal(s.interacting,false);
  assert.equal(s.lightPreset,'pointlight');
 }
 assert.deepEqual(chapters,[]);

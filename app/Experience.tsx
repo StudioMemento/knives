@@ -1,20 +1,22 @@
 'use client';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import Stage from './Stage';
-import {CATALOGUE,CATALOGUE_KEY,SURFACES,catalogueChoices,configurationPrice} from './lib/catalogue';
+import {CATALOGUE_KEY,SURFACES,catalogueChoices,configurationPrice} from './lib/catalogue';
 import ParticleReveal from './ParticleReveal';
 import RingCursor from './RingCursor';
 import {nearestChapter} from './lib/navigation';
 import {shuffleConfiguration} from './lib/shuffle';
 import {chooseSlot} from './lib/gestures';
 import {Brand,ChapterIcon,Glyph,MaterialHud,PoseHud,TechnicalHud,ProductReadout} from './Hud';
-import {CHAPTERS,KNIVES,createState,mod,resetView,sectionAt,type Surface,type View} from './lib/state';
+import {CHAPTERS,KNIVES,createState,resetView,sectionAt,type Surface,type View} from './lib/state';
 
 export default function Experience(){
  const host=useRef<HTMLElement>(null);
  const state=useRef(createState());
  const [frame,setFrame]=useState({selected:0,ready:0}),[error,setError]=useState('');
- const [artReady,setArtReady]=useState(false);
+ const [artProgress,setArtProgress]=useState(0),[modelProgress,setModelProgress]=useState(0);
+ const artReady=artProgress===100;
+ const reportModelProgress=useCallback((value:number)=>setModelProgress(old=>Math.max(old,Math.floor(value))),[]);
  const previous=useRef(frame),[,setRevision]=useState(0);
  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
  const go=useCallback((target:number)=>{
@@ -25,10 +27,9 @@ export default function Experience(){
  },[refresh]);
  const stepKnife=useCallback((direction:number)=>{
   const s=state.current;
-  if(s.ready.length<2)return;
+  if(!s.ready.length)return;
   const anchor=s.knifeDestination??Math.round(s.orbit);
   const next=anchor+direction;
-  if(!s.ready.includes(mod(next)))return;
   chooseSlot(s,next);refresh();
  },[refresh]);
  const onFrame=useCallback((selected:number,ready:number)=>{
@@ -41,16 +42,17 @@ export default function Experience(){
   let mounted=true;
   const atlas=new Image();atlas.src='/ui/catalogue-swatches.webp';
   const logo=Array.from(host.current?.querySelectorAll<HTMLImageElement>('.wordmark img')??[]);
-  const initial=CATALOGUE[KNIVES[state.current.selected]];
-  const samples=SURFACES.flatMap(role=>initial[role].styles.flatMap(option=>option.sample?[option.sample]:[]));
-  const images=samples.map(url=>{const image=new Image();image.src=url;return image;});
-  // Resolve failures as well: the fallback face and swatches can still be used.
-  void Promise.allSettled([
+  const jobs=[
    document.fonts.load('400 16px Michroma','HYPER CAMERA LIGHT'),
    document.fonts.load('300 14px "Memento UI"','Blade Handle Metals'),
    document.fonts.load('400 24px "Memento Figures"','€0123456789'),
-   atlas.decode(),...[...logo,...images].map(image=>image.decode()),
-  ]).then(()=>{if(mounted)setArtReady(true);});
+   atlas.decode(),...logo.map(image=>image.decode()),
+  ];
+  let done=0;
+  // Font and image fallbacks also settle the corresponding loading step.
+  for(const job of jobs)void job.catch(()=>{}).then(()=>{
+   if(mounted)setArtProgress(Math.round(++done*100/jobs.length));
+  });
   return ()=>{mounted=false;};
  },[]);
  useEffect(()=>{
@@ -113,21 +115,21 @@ export default function Experience(){
   refresh();
  };
  const shuffle=()=>{
-  if(Math.abs(s.orbit-Math.round(s.orbit))>.0001)chooseSlot(s,Math.round(s.orbit));
+  s.knifeDestination=null;
   shuffleConfiguration(s);saveFinishes();refresh();
  };
  const preset=(v:View)=>{resetView(s);s.view=v;s.activity++;refresh();};
  const selectedConfig=s.configs[selected];
  const knife = KNIVES[selected];
  const price = configurationPrice(knife, selectedConfig);
- const knifeAnchor = s.knifeDestination ?? Math.round(s.orbit);
+ const percent=Math.floor(.88*modelProgress+.12*artProgress);
  const uiReady=ready>0&&artReady;
 
- return <main ref={host} className="experience" data-version="74" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="75" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
-  <Stage state={state} onFrame={onFrame} onError={setError} onInteract={refresh} onChapter={go}/>
+  <Stage state={state} onProgress={reportModelProgress} onFrame={onFrame} onError={setError} onInteract={refresh} onChapter={go}/>
   <div className="bottom-veil" aria-hidden="true"><i/><i/><i/><i/><i/></div>
   <header className="brand-rail">
    <button type="button" className="brand" data-chrome aria-label="Return to stage"
@@ -149,11 +151,11 @@ export default function Experience(){
    </div>
    <div className="knife-nav" role="group" aria-label="Model selection and pose">
    <button type="button" className="knife-step previous" aria-label="Previous model"
-    disabled={!s.ready.includes(mod(knifeAnchor-1))} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
+    disabled={!uiReady} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
    <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:s} onValue={setRange}/>
-   <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes, lighting and camera" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
+   <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes and lighting" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
    <button type="button" className="knife-step next" aria-label="Next model"
-    disabled={!s.ready.includes(mod(knifeAnchor+1))} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
+    disabled={!uiReady} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
    </div>
    <nav className="sequence-nav" data-chrome aria-label="Showroom navigation">
     {CHAPTERS.map((name,i)=><button key={name} type="button" className="chapter-button" aria-label={'Go to '+name}
@@ -165,7 +167,11 @@ export default function Experience(){
   <ParticleReveal model={selected} ready={uiReady}/>
   <RingCursor/>
   <span className="sr-only" role="status" aria-live="polite">{KNIVES[selected]} — {CHAPTERS[section]}</span>
-  {!uiReady&&!error&&<div className="loading" role="status"><span className="load-mark"/>PREPARING</div>}
+  {!error&&<div className="loading" data-complete={uiReady} aria-hidden={uiReady}>
+   <div className="loading-symbol" role="progressbar" aria-label="Loading the showroom" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+    style={{'--progress':percent+'%'} as CSSProperties}><i/></div>
+   <span className="loading-value" aria-hidden="true">{percent}%</span>
+  </div>}
   {error&&<div className="error-message" role="alert"><p>{error}</p><button onClick={()=>location.reload()}>Try again</button></div>}
  </main>;
 }

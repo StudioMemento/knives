@@ -77,15 +77,15 @@ export function createLightStage(frontLayer=3){
  const group=new THREE.Group(),r=RAIL.radius;
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
  const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
- const power={value:1};
+ const power={value:1},detailFocus={value:0};
  const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:true,side:THREE.DoubleSide,
-  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power},
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,detailFocus},
   vertexShader:'varying vec2 ground;void main(){ground=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power;
+  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power,detailFocus;
    void main(){
     float radius=length(ground),d=radius-ringRadius,foot=max(fwidth(d),.0005);
-    float sigma=sqrt(.00021+.52*foot*foot);
-    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma);
+    float sigma=sqrt(.00021+.52*foot*foot+.0025*detailFocus);
+    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma)*mix(1.,.34,detailFocus);
     float spill=exp(-abs(d)*9.)*.083+exp(-abs(d)*2.8)*.031;
     float enclosure=exp(-radius*radius/170.);
     float azimuth=atan(ground.x,-ground.y);
@@ -124,7 +124,7 @@ export function createLightStage(frontLayer=3){
  const fill=new THREE.HemisphereLight();fill.position.set(0,1,0).sub(group.position);fill.layers.enableAll();
  const rim=new THREE.DirectionalLight();rim.layers.set(frontLayer);
  group.add(spot,spot.target,point,fill,rim,rim.target);
- const aim=new THREE.Vector3(),worldAim=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+ const aim=new THREE.Vector3(),worldAim=new THREE.Vector3();
  const mounts=new Map<THREE.Object3D,THREE.Vector3>();
  const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();
 
@@ -150,11 +150,12 @@ export function createLightStage(frontLayer=3){
   for(const lamp of lamps)lamp.intensity=3.6*preset.ringLight;
  }
  setPreset('studio');
- return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>Boolean(spot.shadow.map),update(index:number,dt:number,hero?:THREE.Vector3,azimuth=0){
+ return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>Boolean(spot.shadow.map),update(index:number,dt:number,hero?:THREE.Vector3,macroWeight=0){
+  detailFocus.value=macroWeight;
   aim.set(hero?.x??0,hero?.y??.35,hero?.z??0).sub(group.position);spot.target.position.copy(aim);
   if(hero){
-   // The studio heads share a circular gantry. The floor emitter and its lamps are fixed.
-   for(const [light,offset] of mounts)light.position.copy(offset).applyAxisAngle(up,azimuth).add(aim);
+   // Aim the softboxes at the active framing point on the central platform.
+   for(const [light,offset] of mounts)light.position.copy(offset).add(aim);
    rim.target.position.copy(aim);group.updateMatrixWorld(true);
   }
   worldAim.copy(aim).add(group.position);keyCard.lookAt(worldAim);edgeCard.lookAt(worldAim);

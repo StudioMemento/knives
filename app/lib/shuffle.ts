@@ -1,12 +1,6 @@
 import {CATALOGUE,SURFACES} from './catalogue.ts';
 import {LIGHT_ORDER} from './light-presets.ts';
-import {KNIVES,resetView,type DemoState} from './state.ts';
-
-// Short three-quarter camera moves keep both ends of the product in frame.
-export const CAMERA_ANGLES = [
- [-.30,.12,-.06],[.35,.17,.04],[-.16,-.10,.07],
- [.22,-.13,-.05],[-.40,.20,.02],[.13,.28,-.04],
-] as const;
+import {KNIVES,type DemoState} from './state.ts';
 
 function otherIndex(count:number,current:number,random:()=>number) {
  if(count<2)return 0;
@@ -22,9 +16,6 @@ export function shuffleConfiguration(state:DemoState, random=Math.random) {
    style:otherIndex(options[part].styles.length,config[part].style,random),
   };
  }
- const previousAngle=state.cameraAngle;
- resetView(state);
- state.cameraAngle=otherIndex(CAMERA_ANGLES.length,previousAngle??-1,random);
  state.lightPreset=LIGHT_ORDER[otherIndex(LIGHT_ORDER.length,LIGHT_ORDER.indexOf(state.lightPreset),random)];
  state.activity++;
 }

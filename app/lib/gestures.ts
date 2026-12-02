@@ -1,4 +1,4 @@
-import {clamp,ZOOM_LIMITS,mod,rotateProduct,sectionAt,type DemoState} from './state.ts';
+import {clamp,ZOOM_LIMITS,rotateProduct,sectionAt,type DemoState} from './state.ts';
 
 type Point={x:number;y:number};
 type Contact={start:Point;last:Point};
@@ -116,8 +116,5 @@ export function bindGestures(canvas:HTMLElement,s:DemoState,callbacks:Callbacks)
 export function chooseSlot(s:DemoState,slot:number){
  const bounded=Math.round(slot);
  if(!s.ready.length)return;
- const current=Math.round(s.orbit);
- const settled=current+mod(s.selected-mod(current)+2)-2;
- s.knifeRequest=s.ready.includes(mod(bounded))?bounded:settled;
- s.knifeDestination=s.knifeRequest;s.activity++;
+ s.knifeDestination=bounded;s.activity++;
 }

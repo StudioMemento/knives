@@ -99,7 +99,6 @@ export class MaterialBinding {
  private generation=0;
  private lift={value:0};
  private scattering={value:0};
- private studioFill={value:1};
  private useFilmSubstrate={value:1};
 
  private readonly detail={
@@ -124,11 +123,6 @@ export class MaterialBinding {
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     #include <opaque_fragment>
     surfaceData=vec4(packSurfaceNormal(normal),clamp(roughnessFactor,0.,1.),clamp(metalnessFactor,0.,1.));`);
-   shader.uniforms.studioFill=this.studioFill;
-   shader.fragmentShader='uniform float studioFill;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
-    #include <lights_fragment_end>
-    reflectedLight.indirectSpecular*=studioFill;
-    reflectedLight.indirectDiffuse*=studioFill;`);
    shader.uniforms.pbrLift=this.lift;
    shader.uniforms.pbrScatter=this.scattering;
    shader.uniforms.pbrFilmSubstrate=this.useFilmSubstrate;
@@ -214,11 +208,10 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> 'memento-pbr-74';
+  this.material.customProgramCacheKey=()=> 'memento-pbr-75';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
  }
- setStudioFill(gain:number){this.studioFill.value=gain;}
  forPart(name:string){
   return this.hardware&&!name.toLowerCase().includes('__clip_back__')?this.hardware:this.material;
  }

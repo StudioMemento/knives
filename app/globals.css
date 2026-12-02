@@ -196,10 +196,12 @@ h1,h2,h3,p{margin:0}
  .knife-step.next:enabled:hover svg {transform:translateX(2px)}
 }
 .particle-reveal{z-index:0;pointer-events:none}
-.loading,.error-message,.startup-recovery{position:absolute;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%)}
-.loading{display:flex;align-items:center;gap:14px;font:10px/1.6 var(--ui);letter-spacing:.08em;pointer-events:none}
-.load-mark{width:18px;height:18px;border:1px solid var(--ring-ink);border-top-color:transparent;animation:load 1.6s linear infinite}
-@keyframes load{to{transform:rotate(360deg)}}
+.error-message,.startup-recovery{position:absolute;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%)}
+.loading{position:absolute;inset:0;z-index:21;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#060708;pointer-events:none;transition:opacity .28s ease .18s,visibility 0s .46s}
+.loading[data-complete=true]{opacity:0;visibility:hidden}
+.loading-symbol{position:relative;width:clamp(54px,7vmin,82px);aspect-ratio:182/214;background:#23262a;mask:url('/ui/memento-mark.webp') center/contain no-repeat}
+.loading-symbol i{position:absolute;inset:0;background:linear-gradient(155deg,#fff,#b9c9dc);clip-path:inset(calc(100% - var(--progress)) 0 0);transition:clip-path .18s ease-out}
+.loading-value{font:400 10px/1.2 'Memento Figures',Arial,sans-serif;letter-spacing:.11em;color:#a8afb7;font-variant-numeric:tabular-nums}
 .error-message,.startup-recovery{background:#0b0c0eef;padding:20px 24px;font-size:13px;line-height:1.6;width:min(86vw,410px)}
 .error-message button:focus-visible,.startup-recovery a:focus-visible {text-decoration:underline double}
 .error-message button,.startup-recovery a{display:inline-block;margin-top:8px;color:inherit;text-decoration:underline}

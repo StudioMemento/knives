@@ -174,7 +174,7 @@ export function PoseHud({value,onValue}:{value:PoseValues;onValue:(key:keyof Pos
 
 const cameraLabels:Record<View,string>={side:'Side',top:'Top',edge:'End-on',perspective:'Perspective',clip:'Pocket clip',screw:'Screw detail'};
 type TechnicalProps = {
- value: Pick<DemoState, 'view' | 'rotation' | 'cameraAngle'>;
+ value: Pick<DemoState, 'view' | 'rotation'>;
  lightPreset: LightPreset;
  model: number;
  onView: (view:View) => void;
@@ -189,7 +189,7 @@ export function TechnicalHud({value, lightPreset, model, onView, onLight}: Techn
     const loop = view==='clip' && KNIVES[model]==='EDGE';
     const name = loop ? 'Rear loop' : cameraLabels[view];
     return <button type="button" key={view} data-view={view} aria-label={name+' view'}
-     aria-pressed={value.cameraAngle===null && value.view===view && !hasManualRotation(value)} onClick={() => onView(view)}>
+     aria-pressed={value.view===view && !hasManualRotation(value)} onClick={() => onView(view)}>
      <TechnicalIcon name={loop?'loop':view}/>
     </button>;
    })}</div>

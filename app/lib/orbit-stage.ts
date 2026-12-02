@@ -1,31 +1,25 @@
 import {Euler,Quaternion,Vector3,type Mesh,type PerspectiveCamera} from 'three';
 import {RAIL} from './choreography.ts';
 import {CAMERA_DISTANCE,DISPLAY,presentation,type Frame} from './presentation.ts';
-import {KNIVES,clamp,smooth,type ModelMeta} from './state.ts';
+import {clamp,smooth,type ModelMeta} from './state.ts';
 
 const up = new Vector3(0,1,0);
 export const STATION_SCALE = .78;
 const STATION_ROLL=.67;
-const radius = RAIL.radius+2.10, height = RAIL.floorY+1.32;
+export const stageCenter = new Vector3(0,RAIL.floorY+1.40,RAIL.centerZ);
 const pitch = new Quaternion().setFromEuler(new Euler(-.115,0,0));
 const installation = pitch.clone().multiply(presentation(.12,-.12,STATION_ROLL));
-const angleAt=(slot:number)=>slot*2*Math.PI/KNIVES.length;
 
 export function stationHeroRotation(aspect:number){
  // A three-quarter view on narrow screens makes the diagonal steeper while
  // keeping the illuminated ring in frame and the mounted product in place.
  const portrait=smooth(clamp((.95-aspect)/.55));
- const lens=new Quaternion().setFromAxisAngle(up,.32*portrait).multiply(pitch)
-  .multiply(new Quaternion().setFromEuler(new Euler(0,0,-.10*portrait)));
+ const lens=new Quaternion().setFromAxisAngle(up,.32*portrait).multiply(pitch);
  return lens.invert().multiply(installation);
 }
 
-export function stationPose(slot:number) {
- const angle=angleAt(slot);
- return {
-  position:new Vector3(radius*Math.sin(angle),height,RAIL.centerZ+radius*Math.cos(angle)),
-  rotation:new Quaternion().setFromAxisAngle(up,angle).multiply(installation),
- };
+export function stageMount() {
+ return {position:stageCenter.clone(),rotation:installation.clone()};
 }
 
 export type CameraShot={target:Vector3; rotation:Quaternion; distance:number};
@@ -38,21 +32,12 @@ export function cameraShot(meta:ModelMeta,frame:Frame,focus:Vector3,rotation:Qua
  return {target,rotation:orientation,distance:CAMERA_DISTANCE*STATION_SCALE/(frame.scale*magnification)};
 }
 
-// Both endpoints describe a shot in the local reference frame of their station.
-// A single unwrapped azimuth drives the dolly, lens and focus plane, including 4 → 0.
-export function orbitCamera(camera:PerspectiveCamera,phase:number,from:CameraShot,to:CameraShot,screenY:number){
- const fraction=phase-Math.floor(phase), weight=fraction*fraction*(3-2*fraction);
- const travel=Math.sin(Math.PI*fraction)**2, angle=angleAt(phase);
- const yaw=new Quaternion().setFromAxisAngle(up,angle);
- const aimRadius=radius*(1-(1-Math.cos(Math.PI/KNIVES.length))*travel);
- const focus=from.target.clone().lerp(to.target,weight).applyQuaternion(yaw)
-  .add(new Vector3(aimRadius*Math.sin(angle),height,RAIL.centerZ+aimRadius*Math.cos(angle)));
- const base=from.distance+(to.distance-from.distance)*weight;
- const halfWidth=Math.tan(camera.fov*Math.PI/360)*camera.aspect;
- const distance=base+travel*Math.min(11,Math.max(1.6,radius*.66/halfWidth));
- camera.quaternion.copy(yaw).multiply(from.rotation.clone().slerp(to.rotation,weight));
- camera.position.set(0,0,distance).applyQuaternion(camera.quaternion).add(focus);
- // Keep the lens above the floor when a low inspection angle reaches the stage.
+// The showcase and the camera share one permanent centre. Model selection
+// has no azimuth of its own. Only an explicit inspection gesture changes the view.
+export function stageCamera(camera:PerspectiveCamera,shot:CameraShot,screenY:number){
+ const focus=shot.target.clone().add(stageCenter);
+ camera.quaternion.copy(shot.rotation);
+ camera.position.set(0,0,shot.distance).applyQuaternion(camera.quaternion).add(focus);
  if(camera.position.y<RAIL.floorY+.07){
   const before=focus.clone().sub(camera.position).normalize();
   camera.position.y=RAIL.floorY+.07;
@@ -63,7 +48,22 @@ export function orbitCamera(camera:PerspectiveCamera,phase:number,from:CameraSho
  camera.updateProjectionMatrix();
  camera.projectionMatrix.elements[9]-=screenY;
  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
- return {focus,distance:focus.distanceTo(camera.position)};
+ return focus;
+}
+
+const rimPoints=Array.from({length:48},(_,index)=>{
+ const angle=index*Math.PI/24;
+ return new Vector3(RAIL.radius*Math.sin(angle),RAIL.floorY,RAIL.centerZ+RAIL.radius*Math.cos(angle));
+});
+export function ringFit(camera:PerspectiveCamera,bottom:number){
+ const m=camera.projectionMatrix.elements;
+ const left=-.89+m[8],right=.89+m[8],low=1-2*bottom+m[9];
+ let distance=0;
+ for(const p of rimPoints){
+  corner.copy(p).applyMatrix4(camera.matrixWorldInverse);
+  distance=Math.max(distance,corner.z+Math.max(m[0]*corner.x/(corner.x<0?left:right),m[5]*corner.y/Math.min(-.05,low)));
+ }
+ return distance;
 }
 
 // Solve the four frustum inequalities by dollying the shared camera. Geometry,

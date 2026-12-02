@@ -4,33 +4,38 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Matrix4,Mesh,PerspectiveCamera,Quaternion,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {orbitCamera,stationPose} from '../app/lib/orbit-stage.ts';
-import {createState,KNIVES} from '../app/lib/state.ts';
+import {stageCamera,stageCenter,stageMount,ringFit} from '../app/lib/orbit-stage.ts';
+import {createState,KNIVES,rotateProduct} from '../app/lib/state.ts';
+import {RAIL} from '../app/lib/choreography.ts';
 import {shuffleConfiguration} from '../app/lib/shuffle.ts';
 import {MeshDetail} from '../app/lib/mesh-detail.ts';
 import {shadeSurfaces} from '../tools/assets/v74/normals.mjs';
 
 const eye=new PerspectiveCamera(34,1.66,.05,80);
 const shot={target:new Vector3(),rotation:new Quaternion(),distance:5};
-const fixed=KNIVES.map((_,i)=>stationPose(i).position);
-for(const phase of [-5,-.5,0,.49999,.50001,4.99999,5,7.25]){
- const focus=orbitCamera(eye,phase,shot,shot,.04).focus;
- const initial=eye.position.clone(),orientation=eye.quaternion.clone();
- orbitCamera(eye,phase+5,shot,shot,.04);
- assert.ok(eye.position.distanceTo(initial)<1e-8);
- assert.ok(1-Math.abs(eye.quaternion.dot(orientation))<1e-9);
- const coordinate=focus.clone().project(eye);
- assert.ok(Math.abs(coordinate.x)<1e-8&&Math.abs(coordinate.y-.04)<1e-8);
- if(Number.isInteger(phase)) assert.ok(focus.distanceTo(fixed[(phase%5+5)%5])<1e-8);
- for(let i=0;i<5;i++)assert.deepEqual(stationPose(i).position,fixed[i]);
+for(const aspect of [.46,.75,1,1.66,2.4]){
+ eye.aspect=aspect;
+ const focus=stageCamera(eye,shot,.14);
+ const projected=focus.clone().project(eye);
+ assert.ok(Math.abs(projected.x)<1e-8&&Math.abs(projected.y-.14)<1e-8);
+ assert.deepEqual(focus,stageMount().position);
+ assert.equal(stageCenter.x,0);assert.equal(stageCenter.z,RAIL.centerZ);
+ eye.translateZ(ringFit(eye,.85));eye.updateMatrixWorld();
+ for(let i=0;i<48;i++){
+  const a=i*Math.PI/24;
+  const edge=new Vector3(RAIL.radius*Math.sin(a),RAIL.floorY,RAIL.centerZ+RAIL.radius*Math.cos(a)).project(eye);
+  assert.ok(Math.abs(edge.x)<.891&&edge.y>-.701,'Ring outside hero framing');
+ }
 }
-orbitCamera(eye,.49999,shot,shot,0);const mid=eye.position.clone();orbitCamera(eye,.50001,shot,shot,0);
-assert.ok(mid.distanceTo(eye.position)<.001);
 const state=createState();
+state.view='clip';state.zoom=2.15;state.focus=[.042,.016,.005];state.orbit=12;
+rotateProduct(state,.83,-.47);
 for(let i=0;i<180;i++){
- const before=structuredClone(state.configs),angle=state.cameraAngle,light=state.lightPreset;
+ const before=structuredClone(state.configs),light=state.lightPreset;
+ const camera=structuredClone([state.zoom,state.rotation.toArray(),state.view,state.focus,state.orbit,state.target,state.knifeDestination]);
  shuffleConfiguration(state,()=>((i*73)%179)/179);
- assert.notEqual(state.lightPreset,light);assert.notEqual(state.cameraAngle,angle);
+ assert.notEqual(state.lightPreset,light);
+ assert.deepEqual([state.zoom,state.rotation.toArray(),state.view,state.focus,state.orbit,state.target,state.knifeDestination],camera);
  for(const role of ['blade','handle','metals'])for(const kind of ['color','style']){
   assert.notEqual(state.configs[0][role][kind],before[0][role][kind]);
   assert.ok(state.configs[0][role][kind]>=0&&state.configs[0][role][kind]<6);
@@ -53,7 +58,7 @@ async function parse(url){
  const bytes=await readFile('public'+url);
  return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 }
-const manifest=JSON.parse(await readFile('public/models/v74/manifest.json'));
+const manifest=JSON.parse(await readFile('public/models/v75/manifest.json'));
 assert.equal(manifest.models.length,5);
 const meshes=root=>{const out=[];root.traverse(m=>{if(m instanceof Mesh)out.push(m);});return out;};
 function keys(g) {
@@ -69,11 +74,36 @@ function faces(g,ids) {
  }
  return out;
 }
+function plateDeviation(g){
+ const p=g.attributes.position,n=g.attributes.normal,index=g.index;
+ const a=new Vector3(),b=new Vector3(),c=new Vector3(),axis=new Vector3(),vertex=new Vector3();
+ let largest=0,maxAngle=0,tested=0;
+ function face(i){
+  a.fromBufferAttribute(p,index.getX(i));b.fromBufferAttribute(p,index.getX(i+1)).sub(a);
+  c.fromBufferAttribute(p,index.getX(i+2)).sub(a);return b.cross(c);
+ }
+ for(let i=0;i<index.count;i+=3){
+  const area=face(i).length();
+  if(area>largest){largest=area;axis.copy(b).normalize();}
+ }
+ for(let i=0;i<index.count;i+=3){
+  const area=face(i).length();
+  if(area<largest*.0003||Math.abs(b.multiplyScalar(1/area).dot(axis))<Math.cos(.035*Math.PI/180))continue;
+  for(let j=0;j<3;j++){
+   vertex.fromBufferAttribute(n,index.getX(i+j)).normalize();
+   maxAngle=Math.max(maxAngle,b.angleTo(vertex)*180/Math.PI);tested++;
+  }
+ }
+ assert.ok(tested>1000);
+ return maxAngle;
+}
 const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3(),t=new Vector3();
 for(const meta of manifest.models){
  const [old,stage]=await Promise.all([parse('/models/v72/'+meta.id.toLowerCase()+'.glb'),parse(meta.url)]);
  const prior=new Map(meshes(old.scene).map(m=>[m.name,m]));
- const parts=meshes(stage.scene),lod=new MeshDetail(meta.detail,parse);
+ const parts=meshes(stage.scene);
+ for(const m of parts.filter(m=>/^EDGE__handle_[LR]__/.test(m.name))) {const d=plateDeviation(m.geometry);console.log(m.name,"Stage flat error",d.toFixed(5));assert.ok(d<.09);}
+ const lod=new MeshDetail(meta.detail,parse);
  for(const m of parts)lod.register(m,new Matrix4());
  for(let i=0;i<2000&&!lod.active;i++){lod.update(true,performance.now());await delay(2);}
  assert.ok(lod.active,'Optional detail failed for '+meta.id);
@@ -81,6 +111,7 @@ for(const meta of manifest.models){
  for(const m of parts){
   count+=m.geometry.index.count/3;
   const g=m.geometry,source=prior.get(m.name).geometry;
+  if(/^EDGE__handle_[LR]__/.test(m.name)){const d=plateDeviation(g);console.log(m.name,"Inspect flat error",d.toFixed(5));assert.ok(d<.09);}
   const sig=faces(g,keys(g)),base=faces(source,keys(source));
   for(const key of sig)assert.ok(base.has(key),'Changed positions, winding or UVs in '+m.name);
   // Source can contain repeated or zero-area faces already cleaned by V73.

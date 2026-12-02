@@ -21,7 +21,7 @@ uniform sampler2D beauty, geometry, sceneDepth, ground, groundDepth, blurred, fo
 uniform mat4 lens, inverseLens, cameraWorld;
 uniform vec2 pixel,fogPixel;
 uniform vec3 fogTint,ringCenter;
-uniform float ringRadius,ringPower,clockTime,focusDepth,edgeAA;
+uniform float ringRadius,ringPower,clockTime,focusDepth,edgeAA,productOpacity;
 uniform float aoRadius,aoAmount,aoBias,ssrAmount,sharpness;
 ${opticalDepth}
 vec3 positionAt(vec2 uv,float depth) {
@@ -82,7 +82,7 @@ vec4 reflection(vec3 p,vec3 n,float rough) {
 }
 float visibleDepth(vec2 uv) {
  float floorZ=viewZ(texture2D(groundDepth,uv).r),productZ=viewZ(texture2D(sceneDepth,uv).r);
- return mix(floorZ,min(productZ,floorZ),texture2D(beauty,uv).a);
+ return mix(floorZ,min(productZ,floorZ),texture2D(beauty,uv).a*productOpacity);
 }
 vec4 readFog(float z){
  vec2 cell=uvScreen/fogPixel-.5, f=fract(cell), base=(floor(cell)+.5)*fogPixel;
@@ -147,9 +147,9 @@ void main() {
  vec4 plane=texture2D(ground,uvScreen);
  vec4 soft=texture2D(blurred,uvScreen);
  vec4 sharp=vec4(rgb,1.)*src.a*(1.-coc);
- vec4 product=sharp+(1.-sharp.a)*soft;
+ vec4 product=(sharp+(1.-sharp.a)*soft)*productOpacity;
  vec4 result=product+(1.-product.a)*plane;
- float endZ=mix(floorZ,min(floorZ,z),src.a);
+ float endZ=mix(floorZ,min(floorZ,z),src.a*productOpacity);
  vec4 fog=readFog(endZ);
  result=vec4(fog.rgb+(1.-fog.a)*result.rgb,fog.a+(1.-fog.a)*result.a);
  gl_FragColor=vec4(max(result.rgb/max(result.a,.0001),vec3(0.)),clamp(result.a,0.,1.));
@@ -179,13 +179,13 @@ export function createProductPost(renderer:THREE.WebGLRenderer){
  const uniforms={beauty:{value:buffer.textures[0]},geometry:{value:buffer.textures[1]},sceneDepth:{value:buffer.depthTexture},
   fogMap:{value:fogBuffer.texture},fogPixel:{value:new THREE.Vector2()},ground:{value:stage.texture},groundDepth:{value:stage.depthTexture},blurred:{value:soft.texture},
   lens:{value:new THREE.Matrix4()},inverseLens:{value:new THREE.Matrix4()},cameraWorld:{value:new THREE.Matrix4()},
-  pixel:{value:new THREE.Vector2()},focusDepth:{value:5},edgeAA:{value:.55},
+  pixel:{value:new THREE.Vector2()},productOpacity:{value:1},focusDepth:{value:5},edgeAA:{value:.55},
   fogTint:{value:new THREE.Color()},ringCenter:{value:new THREE.Vector3(0,RAIL.floorY,RAIL.centerZ)},ringRadius:{value:RAIL.radius},
   ringPower:{value:1},clockTime:{value:0},aoRadius:{value:.10},aoAmount:{value:.36},aoBias:{value:.032},ssrAmount:{value:.50},sharpness:{value:.045}};
  const mat=new THREE.ShaderMaterial({uniforms,fragmentShader:fragment,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
  const fogPass=new THREE.ShaderMaterial({uniforms,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending,
   fragmentShader:`varying vec2 uvScreen;uniform sampler2D beauty,sceneDepth,groundDepth;
-   uniform mat4 inverseLens,cameraWorld;uniform vec3 fogTint,ringCenter;uniform float ringRadius,ringPower,clockTime;
+   uniform mat4 inverseLens,cameraWorld;uniform vec3 fogTint,ringCenter;uniform float ringRadius,ringPower,clockTime,productOpacity;
    ${opticalDepth}
    vec3 positionAt(vec2 uv,float depth){vec4 p=inverseLens*vec4(uv*2.-1.,depth*2.-1.,1.);return p.xyz/p.w;}
 // Integrate extinction and in-scattering only along the visible part of each ray.
@@ -223,7 +223,7 @@ vec4 atmosphere(float endZ){
 
    void main(){
     float groundZ=viewZ(texture2D(groundDepth,uvScreen).r),z=viewZ(texture2D(sceneDepth,uvScreen).r);
-    gl_FragColor=atmosphere(mix(groundZ,min(groundZ,z),texture2D(beauty,uvScreen).a));
+    gl_FragColor=atmosphere(mix(groundZ,min(groundZ,z),texture2D(beauty,uvScreen).a*productOpacity));
    }`});
  const split=new THREE.ShaderMaterial({uniforms:{...uniforms,foot:{value:new THREE.Vector2()}},vertexShader:vertex,
   fragmentShader:`varying vec2 uvScreen;uniform sampler2D beauty,sceneDepth,groundDepth;uniform vec2 foot;uniform float focusDepth;
@@ -256,15 +256,14 @@ vec4 atmosphere(float endZ){
    soft.setSize(sw,sh);ping.setSize(sw,sh);
    split.uniforms.foot.value.set(1/sw,1/sh);uniforms.pixel.value.set(1/w,1/h);uniforms.edgeAA.value=buffer.samples?.48:.91;
   },
-  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,focus:number,tint:THREE.Color,power:number,time:number,products:number,reflections:number,revision:string){
+  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,focus:number,tint:THREE.Color,power:number,time:number,products:number,reflections:number,revision:string,opacity=1){
    const changed=revision!==lastSource||!camera.matrixWorld.equals(lastView)||!camera.projectionMatrix.equals(lastLens);
-   // The rails and poses are stationary between inputs. Reuse their resolved
-   // color/depth for atmospheric drift, and retain the whole frame in reduced motion.
+   // Reuse the depth and beauty passes whenever the camera, product pose and light are unchanged.
    const fogTime=Math.floor(time*24)/24;
    if(!changed&&fogTime===lastTime)return;
    const mask=camera.layers.mask;
    uniforms.lens.value.copy(camera.projectionMatrix);uniforms.inverseLens.value.copy(camera.projectionMatrixInverse);
-   uniforms.cameraWorld.value.copy(camera.matrixWorld);uniforms.focusDepth.value=focus;
+   uniforms.productOpacity.value=opacity;uniforms.cameraWorld.value.copy(camera.matrixWorld);uniforms.focusDepth.value=focus;
    uniforms.fogTint.value.copy(tint);uniforms.ringPower.value=power;uniforms.clockTime.value=fogTime;
    try{
     if(changed){

@@ -5,7 +5,8 @@ import {parseGlb, decodeViews, accessor, components, packGlb, sha256} from '../v
 import {shadeSurfaces} from '../v74/normals.mjs';
 import {clean, compact, stageGeometry} from './simplify.mjs';
 
-const version = process.argv.includes('--shading-v74') ? 74 : 73;
+const edgeRelease = process.argv.includes('--edge-v75');
+const version = edgeRelease ? 75 : process.argv.includes('--shading-v74') ? 74 : 73;
 const sourceDir = path.resolve(import.meta.dirname, '../../../public/models/v72');
 const outDir = path.join(path.dirname(sourceDir), 'v'+version);
 const source = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json')));
@@ -114,7 +115,12 @@ function copyAnimations(j, views, output) {
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 fs.mkdirSync(outDir, {recursive:true});
 const models = [], audit = [];
+const previous = edgeRelease ? JSON.parse(fs.readFileSync(path.join(sourceDir, '../v74/manifest.json'))) : null;
 for (const meta of source.models) {
+  if (previous && meta.id !== 'EDGE') {
+    models.push(previous.models.find(model => model.id === meta.id));
+    continue;
+  }
   const input = parseGlb(path.join(sourceDir, path.basename(meta.url))), j = input.json;
   const views = await decodeViews(input), base = writer(template(j)), detail = writer({asset:{version:'2.0'}, extras:{refinements:[]}});
   base.doc.nodes = structuredClone(j.nodes); base.doc.scenes = j.scenes; base.doc.scene = j.scene;
@@ -124,8 +130,8 @@ for (const meta of source.models) {
     if (!n || m.primitives.length !== 1 || (p.mode ?? 4) !== 4 || p.targets || n.skin !== undefined || !roles.every(key => key in p.attributes)) throw Error('Unsupported source mesh '+id);
     const data = Object.fromEntries(roles.map(key => [key, accessor(j, views, p.attributes[key])]));
     const indices = accessor(j, views, p.indices), role = n.extras.materialRole;
-    const repair = version === 74 && (role === 'blade' || role === 'handle' || /__(?:liner_[LR]|clip|clip_front|clip_edge|clip_back|tail_loop)__/.test(n.name));
-    const shaded = repair ? shadeSurfaces(data, indices, role) : {data, indices};
+    const repair = version >= 74 && (role === 'blade' || role === 'handle' || /__(?:liner_[LR]|clip|clip_front|clip_edge|clip_back|tail_loop)__/.test(n.name));
+    const shaded = repair ? shadeSurfaces(data, indices, role, edgeRelease && /^EDGE__handle_[LR]__/.test(n.name)) : {data, indices};
     const part = clean(shaded.data, shaded.indices);
     const stage = stageGeometry(part, meta.bounds.size[0] * .00045, n.extras.materialRole, n.name);
     const stored = base.mesh(part.data, stage.indices, p.material);
@@ -152,4 +158,5 @@ for (const meta of source.models) {
   console.log(meta.id, model.triangles, 'triangles,', output.length, 'stage bytes,', model.detail?.meshCount ?? 0, 'refined parts');
 }
 fs.writeFileSync(path.join(outDir,'manifest.json'), JSON.stringify({version, models},null,2)+'\n');
+fs.mkdirSync(path.join(import.meta.dirname,'../v'+version), {recursive:true});
 fs.writeFileSync(path.join(import.meta.dirname,'../v'+version,'mesh-audit.json'), JSON.stringify(audit,null,2)+'\n');

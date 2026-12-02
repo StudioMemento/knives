@@ -4,15 +4,14 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {createExplosion,sampleExplosion,compactExplosion,type ExplodedPart} from './lib/explosion';
-import {stageFrame,chapterFrame,presentation,productArea,CAMERA_DISTANCE,DISPLAY,type Frame,type ScreenRect} from './lib/presentation';
-import {stationPose,cameraShot,orbitCamera,fitCameraDistance,STATION_SCALE,stationHeroRotation} from './lib/orbit-stage';
-import {CAMERA_ANGLES} from './lib/shuffle';
+import {stageFrame,chapterFrame,livingPose,presentation,productArea,CAMERA_DISTANCE,DISPLAY,type Frame,type ScreenRect} from './lib/presentation';
+import {stageMount,cameraShot,stageCamera,ringFit,fitCameraDistance,STATION_SCALE,stationHeroRotation} from './lib/orbit-stage';
+import {ModelFiles} from './lib/model-files';
 import {AssembledHardware} from './lib/assembled-hardware';
 import {addStockCoordinates,disposeImport,MeshDetail} from './lib/mesh-detail';
 import {inspectionParts,partCenter,type InspectionPart} from './lib/inspection';
-import {Carousel} from './lib/carousel';
-import {RAIL} from './lib/choreography';
-import {MotionValue,orbitAngle} from './lib/motion';
+import {RAIL,HERO_PERIOD} from './lib/choreography';
+import {MotionValue} from './lib/motion';
 import {createLightStage,STAGE_COLORS,createStudioEnvironments} from './lib/lighting';
 import {LIGHT_PRESETS,type LightPreset} from './lib/light-presets';
 import {centerLens} from './lib/optics';
@@ -26,18 +25,18 @@ const REFLECTION_LAYER=1;
 import {KNIVES,mod,clamp,smooth,sectionAt,hasManualRotation,resetView,type DemoState,type ModelMeta,type Surface} from './lib/state';
 
 type Props={
- state:MutableRefObject<DemoState>;onFrame:(id:number,ready:number)=>void;
+ state:MutableRefObject<DemoState>;onProgress:(percent:number)=>void;onFrame:(id:number,ready:number)=>void;
  onError:(message:string)=>void;onInteract:()=>void;onChapter:(target:number)=>void;
 };
 type Rig={
  meta:ModelMeta;group:THREE.Group;content:THREE.Group;scene:THREE.Group;mixer:THREE.AnimationMixer;open:THREE.AnimationAction;
- parts:ExplodedPart[];meshes:THREE.Mesh[];mirrors:{source:THREE.Mesh;image:THREE.Mesh}[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,string>;
+ parts:ExplodedPart[];meshes:THREE.Mesh[];mirrors:{source:THREE.Mesh;image:THREE.Mesh}[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,string>;retryAfter:Record<Surface,number>;
  fold:number;explosion:number;compact:number;shots:Frame[];details:Record<'clip'|'screw',InspectionPart>;
- savedPose:Pick<DemoState,'closed'|'exploded'|'customFold'|'customExplode'>;
  measure:ReturnType<typeof createSilhouetteMeter>;lod:MeshDetail;hardware:AssembledHardware;
 };
 const v=(a:number[])=>new THREE.Vector3(a[0],a[1],a[2]);
 const FRONT=3;
+type SavedPose=Pick<DemoState,'closed'|'exploded'|'customFold'|'customExplode'>;
 
 export default function Stage({state,...callbacks}:Props){
  const canvas=useRef<HTMLCanvasElement>(null),surface=useRef<HTMLDivElement>(null);
@@ -52,7 +51,11 @@ export default function Stage({state,...callbacks}:Props){
   const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(34,1,.05,80);camera.position.set(0,0,CAMERA_DISTANCE);
   const reflectionProjection={value:1},contact=contactMaterial(reflectionProjection);
   const post=createProductPost(renderer);
-  const textures=new TextureBank(Math.min(8,renderer.capabilities.getMaxAnisotropy())),rigs:(Rig|undefined)[]=Array(5),reflectionGroup=new THREE.Group();scene.add(reflectionGroup);
+  const textures=new TextureBank(Math.min(8,renderer.capabilities.getMaxAnisotropy()));
+  const productGroup=new THREE.Group(),reflectionGroup=new THREE.Group();
+  scene.add(productGroup,reflectionGroup);
+  let current:Rig|undefined,standby:Rig|undefined,preparing=false;
+  const poses:SavedPose[]=KNIVES.map(()=>({closed:0,exploded:0,customFold:[0,1,1],customExplode:[0,0,0]}));
   const lightStage=createLightStage(FRONT),environments=createStudioEnvironments(renderer);
   scene.add(lightStage.group);
   let appliedPreset:LightPreset|null=null,environmentPower=1,sceneRevision=0;
@@ -66,27 +69,49 @@ export default function Stage({state,...callbacks}:Props){
    appliedPreset=id;
   }
   applyStudio(s.lightPreset);
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);let metas:ModelMeta[]=[],warmed=false;
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),files=new ModelFiles();
+  const sceneMount=stageMount();
+  let metas:ModelMeta[]=[],firstFrame=false,backgroundStarted=false;
+  function release(rig:Rig){
+   rig.group.removeFromParent();
+   for(const {image} of rig.mirrors)image.removeFromParent();
+   rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.scene);rig.hardware.dispose();rig.lod.dispose();
+   for(const material of Object.values(rig.materials))material.dispose();
+  }
+  function display(rig:Rig){
+   if(current)release(current);
+   current=rig;productGroup.add(rig.group);
+   for(const {image} of rig.mirrors)reflectionGroup.add(image);
+   frameShots(rig);
+   sceneRevision++;
+  }
   const getRole=(mesh:THREE.Mesh):Surface=>{const mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;const name=String(mesh.userData.materialRole||mat.name||mesh.name).toLowerCase();return name.includes('blade')?'blade':name.includes('handle')?'handle':'metals';};
-  async function load(index:number){
+  async function load(index:number,initial=false):Promise<Rig|undefined>{
    const meta=metas.find(m=>m.id===KNIVES[index]);if(!meta)throw Error('Missing model manifest for '+KNIVES[index]);
-   const gltf=await loader.loadAsync(meta.url);if(dead){disposeImport(gltf.scene,true);return;}
+   const bytes=await files.read(meta,initial?(loaded,total)=>{if(!dead&&total)props.current.onProgress(6+45*Math.min(1,loaded/total));}:undefined);
+   if(dead)return;
+   const gltf=await loader.parseAsync(bytes,'');if(dead){disposeImport(gltf.scene,true);return;}
+   const openClip=gltf.animations.find(c=>c.name===meta.motion.openCloseClip);
+   const explodeClip=gltf.animations.find(c=>c.name===meta.motion.explodeClip);
+   if(!openClip||!explodeClip){disposeImport(gltf.scene,true);throw Error('Missing animations for '+meta.id);}
+   if(initial)props.current.onProgress(65);
    const group=new THREE.Group(),scaleGroup=new THREE.Group(),content=new THREE.Group();group.add(scaleGroup);scaleGroup.add(content);content.add(gltf.scene);scaleGroup.scale.setScalar(DISPLAY/meta.bounds.size[0]);content.position.copy(v(meta.focusPoints.assembled)).negate();
-   const station=stationPose(index);
-   group.position.copy(station.position);group.quaternion.copy(station.rotation);group.scale.setScalar(STATION_SCALE);
-   group.name=meta.id+' station';group.updateMatrix();group.matrixAutoUpdate=false;
+   group.position.copy(sceneMount.position);group.quaternion.copy(sceneMount.rotation);group.scale.setScalar(STATION_SCALE);
+   group.name=meta.id;
    const knife=KNIVES[index];
    const materials={blade:new MaterialBinding(knife,'blade',textures),handle:new MaterialBinding(knife,'handle',textures),metals:new MaterialBinding(knife,'metals',textures)};
    const level:TextureLevel='lo';
    const surfaceKeys={blade:'',handle:'',metals:''};
+   let loadedSurfaces=0;
    try{
-    await Promise.all(SURFACES.map(role=>{
+    await Promise.all(SURFACES.map(async role=>{
      const finish={...s.configs[index][role]};surfaceKeys[role]=[finish.color,finish.style,level].join('/');
-     return materials[role].select(finish,level);
+     await materials[role].select(finish,level);
+     if(initial&&!dead)props.current.onProgress(65+24*++loadedSurfaces/SURFACES.length);
     }));
    }catch(error){disposeImport(gltf.scene,true);for(const binding of Object.values(materials))binding.dispose();throw error;}
    if(dead){disposeImport(gltf.scene,true);for(const binding of Object.values(materials))binding.dispose();return;}
-   disposeImport(gltf.scene,false);scene.add(group);
+   disposeImport(gltf.scene,false);
    const meshes:THREE.Mesh[]=[],mirrors:Rig['mirrors']=[];
    gltf.scene.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return;
@@ -96,10 +121,10 @@ export default function Stage({state,...callbacks}:Props){
     if(role!=='metals'){
      const image=new THREE.Mesh(object.geometry,contact);
      image.matrixAutoUpdate=false;image.frustumCulled=false;image.layers.set(REFLECTION_LAYER);
-     reflectionGroup.add(image);mirrors.push({source:object,image});
+     mirrors.push({source:object,image});
     }
    });
-   const mixer=new THREE.AnimationMixer(gltf.scene),openClip=gltf.animations.find(c=>c.name===meta.motion.openCloseClip),explodeClip=gltf.animations.find(c=>c.name===meta.motion.explodeClip);if(!openClip||!explodeClip)throw Error('Missing animations for '+meta.id);
+   const mixer=new THREE.AnimationMixer(gltf.scene);
    const open=mixer.clipAction(openClip),parts=createExplosion(gltf.scene,explodeClip,meta.motion.explodePeakTime);for(const action of [open]){action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();action.paused=true;action.setEffectiveWeight(1);}
    group.updateMatrixWorld(true);
    const toLocal=gltf.scene.matrixWorld.clone().invert();
@@ -110,30 +135,64 @@ export default function Stage({state,...callbacks}:Props){
     addStockCoordinates(mesh.geometry,bindMatrix);
     lod.register(mesh,bindMatrix,mirrorByMesh.get(mesh));
    }
-   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,mirrors,materials,surfaceKeys,lod,hardware:new AssembledHardware(gltf.scene,meshes),measure:createSilhouetteMeter(meta.id,meshes),
-    savedPose:{closed:0,exploded:0,customFold:[0,1,1],customExplode:[0,0,0]},
+   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,mirrors,materials,surfaceKeys,retryAfter:{blade:0,handle:0,metals:0},lod,hardware:new AssembledHardware(gltf.scene,meshes),measure:createSilhouetteMeter(meta.id,meshes),
     fold:0,explosion:0,compact:compactExplosion(parts,DISPLAY*STATION_SCALE),shots:[],details:inspectionParts(gltf.scene,meshes,meta.focusPoints.handle[2])};
-   rigs[index]=rig;frameShots(rig);s.ready.push(index);s.ready.sort();
+   if(initial)props.current.onProgress(94);
+   return rig;
+  }
+  async function prepareNext(index:number){
+   preparing=true;
+   try {
+    const next=await load(index);
+    if(!next)return;
+    if(dead||s.knifeDestination===null||mod(s.knifeDestination)!==index)release(next);
+    else standby=next;
+   }catch(error){
+    if(!dead&&s.knifeDestination!==null&&mod(s.knifeDestination)===index){
+     s.knifeDestination=null;
+     props.current.onError('This model could not be loaded. Select it again to retry.');
+     console.warn(error);
+    }
+   }finally{preparing=false;}
+  }
+  // Download one compressed neighbour at a time after the first product is usable.
+  // Choosing a model always takes priority over scheduling another background file.
+  const manifestAbort=new AbortController();
+  const idle=()=>new Promise<void>(resolve=>{
+   if('requestIdleCallback' in window)window.requestIdleCallback(()=>resolve(),{timeout:1200});
+   else setTimeout(resolve,80);
+  });
+  async function prefetch(){
+   const link=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+   if(link?.saveData||['slow-2g','2g'].includes(link?.effectiveType??''))return;
+   const attempted=new Set([s.selected]);
+   while(!dead&&attempted.size<KNIVES.length){
+    await idle();
+    if(dead)return;
+    const offsets=[0,1,-1,2,-2];
+    const index=offsets.map(step=>mod((s.knifeDestination??s.selected)+step)).find(i=>!attempted.has(i));
+    if(index===undefined)return;
+    attempted.add(index);
+    const meta=metas.find(m=>m.id===KNIVES[index]);
+    if(meta)try{await files.read(meta);}catch{/* Foreground selection retries a failed prefetch. */}
+   }
   }
   (async()=>{try{
-   const response=await fetch('/models/v74/manifest.json');if(!response.ok)throw Error('Could not read the model manifest');metas=(await response.json()).models;
-   await load(s.selected);if(dead)return;
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-   const adjacent=[mod(s.selected+1),mod(s.selected-1)];
-   await Promise.all(adjacent.map(load));if(dead)return;
-   await Promise.all(KNIVES.map((_,i)=>rigs[i]?Promise.resolve():load(i)));if(dead)return;
-   if(!renderer.extensions.has('KHR_parallel_shader_compile')){warmed=true;return;}
-   const mask=camera.layers.mask;
-   let shaders:Promise<THREE.Object3D>;
-   try{camera.layers.enableAll();shaders=renderer.compileAsync(scene,camera);}
-   finally{camera.layers.mask=mask;}
-   await shaders;if(!dead)warmed=true;
-  }catch(e){if(!dead){console.error(e);props.current.onError('The 3D collection could not be loaded. Please try again.');}}})();
+   const response=await fetch('/models/v75/manifest.json',{signal:manifestAbort.signal});
+   if(!response.ok)throw Error('Could not read the model manifest');
+   metas=(await response.json()).models;
+   if(dead)return;
+   props.current.onProgress(6);
+   const rig=await load(s.selected,true);
+   if(dead||!rig)return;
+   display(rig);s.ready.push(s.selected);
+  }catch(error){if(!dead){console.error(error);props.current.onError('The 3D collection could not be loaded. Please try again.');}}})();
   let width=0,height=0,portrait=false,viewHeight=5.81,viewWidth=10.3;
   const host=element.parentElement!;
   const rimAnchor=host.querySelector<HTMLElement>('.ring-anchor')!;
   const dock=host.querySelector<HTMLElement>('.control-dock')!;
-  let lastRingTint=-1,subjectTargetY=0;
+  const actions=host.querySelector<HTMLElement>('.knife-nav')!;
+  let lastRingTint=-1,subjectTargetY=0,ringBottom=.82;
   let shotRect:ScreenRect=productArea(1);
   function frameShots(rig:Rig){
    const hero=stageFrame(rig.meta,viewWidth,viewHeight,portrait,shotRect,stationHeroRotation(viewWidth/viewHeight));
@@ -155,6 +214,7 @@ export default function Stage({state,...callbacks}:Props){
    }
    const [left,top,right,bottom]=productArea(w/h);
    const dockTop=(dock.getBoundingClientRect().top-viewport.top)/h;
+   ringBottom=Math.min(.83,(actions.getBoundingClientRect().top-viewport.top)/h-.022);
    const safeBottom=Math.min(bottom,dockTop-(portrait?.018:.025));
    const safeTop=Math.min(top,Math.max(.09,safeBottom-.56));
    const half=Math.max(.08,(safeBottom-safeTop)/2);
@@ -163,7 +223,7 @@ export default function Stage({state,...callbacks}:Props){
    const baseline=rimAnchor.getBoundingClientRect().top-viewport.top;
    host.style.setProperty('--floor-top',(baseline-.16*h)+'px');
    if(!changed&&next.every((v,i)=>Math.abs(v-shotRect[i])<.00001))return;
-   shotRect=next;for(const rig of rigs)if(rig)frameShots(rig);
+   shotRect=next;if(current)frameShots(current);
   };
   resize();
   const observer=new ResizeObserver(resize);
@@ -172,7 +232,7 @@ export default function Stage({state,...callbacks}:Props){
   const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
   raycaster.layers.enableAll();
   function hitAt(x:number,y:number,allowPlane=false){
-   const rig=rigs[s.selected];if(!rig)return null;
+   const rig=current;if(!rig)return null;
    const rect=element.getBoundingClientRect();
    ndc.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);
    raycaster.setFromCamera(ndc,camera);
@@ -191,42 +251,59 @@ export default function Stage({state,...callbacks}:Props){
   });
   const lost=(e:Event)=>{e.preventDefault();cancelAnimationFrame(raf);props.current.onError('The graphics session was interrupted. Reload to restore the showroom.');};
   element.addEventListener('webglcontextlost',lost);
-  const carousel=new Carousel(),scroll=new MotionValue(),zoom=new MotionValue(1);
+  const pointer=new THREE.Vector2(),cursorX=new MotionValue(),cursorY=new MotionValue();
+  const movePointer=(event:PointerEvent)=>{
+   if(event.pointerType==='mouse')pointer.set(event.clientX/width*2-1,1-event.clientY/height*2);
+  };
+  const clearPointer=()=>pointer.set(0,0);
+  input.addEventListener('pointermove',movePointer,{passive:true});input.addEventListener('pointerleave',clearPointer);
+  const scroll=new MotionValue(),zoom=new MotionValue(1);
   const fold=new MotionValue(),explosion=new MotionValue();
   const customFold=s.customFold.map(x=>new MotionValue(x)),customExplode=s.customExplode.map(x=>new MotionValue(x));
   const viewRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
   const views={side:[0,0],top:[Math.PI/2,0],edge:[0,Math.PI/2],perspective:[.38,-.52]};
   const mirrorMatrix=new THREE.Matrix4().makeTranslation(0,2*RAIL.floorY,0).multiply(new THREE.Matrix4().makeScale(1,-1,1));
-  let last=performance.now(),time=0,lastActivity=-1,frames=0,frameWindow=0;
-  const visibility=()=>{last=performance.now();};document.addEventListener('visibilitychange',visibility);
+  let last=performance.now(),time=0,lastActivity=-1,frames=0,frameWindow=0,hold=0,visibility=1,lifeTime=0;
+  let idleRotation=new THREE.Quaternion();
+  const onVisibilityChange=()=>{last=performance.now();};document.addEventListener('visibilitychange',onVisibilityChange);
   const subjects=['product','blade','handle','handle','product','product'] as const;
   const center=new THREE.Vector2(),nextCenter=new THREE.Vector2(),focusPoint=new THREE.Vector3();
   function animate(now:number){
    if(dead)return;
    raf=requestAnimationFrame(animate);
    const elapsed=Math.max(0,(now-last)/1000);last=now;
-   if(document.hidden||!rigs[s.selected])return;
+   if(document.hidden||!current)return;
    const dt=Math.min(.18,elapsed);time+=elapsed;
-   if(lastActivity!==s.activity){lastActivity=s.activity;carousel.rest();}
-   if(s.knifeRequest!==null){carousel.request(s.knifeRequest,s.reduced);s.knifeRequest=null;}
-   s.progress=scroll.step(s.target,dt,s.reduced?25:8);
+   if(lastActivity!==s.activity){lastActivity=s.activity;hold=0;}
+   if(s.reduced)scroll.reset(s.target);
+   s.progress=scroll.step(s.target,dt,8);
    const u=mod(s.progress),chapter=Math.floor(u),blend=smooth(u-chapter);
    const heroWeight=1-smooth(Math.min(u,5-u)),inspectWeight=1-smooth(Math.min(1,Math.abs(u-4)));
-   const auto=host.dataset.uiPending==='false'&&Math.abs(s.target-Math.round(s.target))<.001&&sectionAt(s.target)===0&&heroWeight>.999&&warmed&&s.closed===0&&s.exploded===0&&s.zoom===1&&!hasManualRotation(s);
-   if(!auto&&s.knifeDestination===null&&!carousel.manuallyTravelling&&Math.abs(carousel.phase-Math.round(carousel.phase))>1e-5)carousel.request(Math.round(carousel.phase),s.reduced);
-   const phase=carousel.step(elapsed,auto,s.paused||s.interacting,s.reduced);
-   s.orbit=phase;
-   if(s.knifeDestination!==null&&Math.abs(phase-s.knifeDestination)<1e-7)s.knifeDestination=null;
-   const nearest=mod(Math.round(phase));
-   if(rigs[nearest]&&nearest!==s.selected){
-    const outgoing=rigs[s.selected]!;
-    outgoing.savedPose={closed:s.closed,exploded:s.exploded,customFold:s.customFold,customExplode:s.customExplode};
-    s.selected=nearest;Object.assign(s,rigs[nearest]!.savedPose);resetView(s);
+   const auto=host.dataset.uiPending==='false'&&sectionAt(s.target)===0&&heroWeight>.999&&!s.reduced&&!s.paused&&!s.interacting&&s.closed===0&&s.exploded===0&&s.zoom===1&&!hasManualRotation(s);
+   if(!auto)hold=0;
+   else if(s.knifeDestination===null&&visibility===1){
+    hold+=elapsed;
+    if(hold>=HERO_PERIOD){s.knifeDestination=s.orbit+1;hold=0;}
+   }
+   const slot=s.knifeDestination??s.orbit,desired=mod(slot);
+   if(standby&&standby.meta.id!==KNIVES[desired]){release(standby);standby=undefined;}
+   if(desired===s.selected){s.orbit=slot;s.knifeDestination=null;}
+   else if(!standby&&!preparing){props.current.onError('');void prepareNext(desired);}
+   // Hold the outgoing product at full brightness while the incoming one is loading.
+   // Commit at the bottom of the fade, removing all outgoing drawables first.
+   const rate=s.reduced?1:dt/.22;
+   visibility=clamp(visibility+(standby?-rate:rate));
+   if(standby&&visibility===0){
+    poses[s.selected]={closed:s.closed,exploded:s.exploded,customFold:s.customFold,customExplode:s.customExplode};
+    display(standby);standby=undefined;
+    s.selected=desired;s.orbit=slot;s.knifeDestination=null;hold=0;
+    if(!s.ready.includes(desired))s.ready.push(desired);
+    Object.assign(s,poses[desired]);resetView(s);
     fold.reset(s.closed);explosion.reset(s.exploded);viewRotation.identity();zoom.reset(1);
     customFold.forEach((m,i)=>m.reset(s.customFold[i]));customExplode.forEach((m,i)=>m.reset(s.customExplode[i]));
+    if(s.reduced)visibility=1;
    }
-   const active=rigs[s.selected]!;
-   const proximity=1-smooth(Math.abs(phase-Math.round(phase))*2);
+   const active=current;
    const magnification=s.reduced?s.zoom:zoom.step(s.zoom,dt,16);
    const macro=s.view==='clip'||s.view==='screw'?s.view:null;
    const viewOffset=new THREE.Quaternion();
@@ -239,98 +316,82 @@ export default function Stage({state,...callbacks}:Props){
     viewOffset.setFromEuler(new THREE.Euler(angles[0],angles[1],0,'YXZ'));
    }
    const orbit=identity.clone().slerp(viewOffset,inspectWeight).premultiply(s.rotation);
-   if(s.cameraAngle!==null){
-    const [yaw,pitch,roll]=CAMERA_ANGLES[s.cameraAngle];
-    orbit.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,yaw,roll,'YXZ')));
-   }
    viewRotation.slerp(orbit,s.reduced?1:1-Math.exp(-dt*10));
    const foldValue=fold.step(s.closed,dt,10),explodeValue=explosion.step(s.exploded,dt,9);
    customFold.forEach((v,i)=>v.step(s.customFold[i],dt,10));customExplode.forEach((v,i)=>v.step(s.customExplode[i],dt,9));
    const wantsDetail=sectionAt(s.target)!==0||heroWeight<.98||s.zoom>1.05||foldValue>.01||explodeValue>.01||s.focus!==null;
    const value=(n:number,custom:MotionValue[],normal:number)=>n>=1&&n<=3?custom[n-1].value:normal;
-   for(let i=0;i<rigs.length;i++){
-    const rig=rigs[i];if(!rig)continue;
-    const front=i===s.selected,priorFold=rig.fold,priorExplosion=rig.explosion;
-    const previousLod=rig.lod.active,previousDraws=rig.hardware.drawSavings;
-    rig.lod.update(front&&wantsDetail,now);
-    const level:TextureLevel=front?'web':'lo';
-    for(const role of SURFACES){
-     const finish=s.configs[i][role],key=[finish.color,finish.style,level].join('/');
-     if(key===rig.surfaceKeys[role])continue;
-     rig.surfaceKeys[role]=key;
-     void rig.materials[role].select({...finish},level).then(()=>{sceneRevision++;}).catch(error=>{
-      if(!dead){console.error(error);props.current.onError('A material could not be loaded. Please reload the showroom.');}
-     });
-    }
-    if(front){
-     rig.fold=THREE.MathUtils.lerp(value(chapter,customFold,foldValue),value(chapter+1,customFold,foldValue),blend);
-     rig.explosion=rig.compact*THREE.MathUtils.lerp(value(chapter,customExplode,explodeValue),value(chapter+1,customExplode,explodeValue),blend);
-    }
-    rig.hardware.update(rig.fold<.000001&&rig.explosion<.000001,rig.lod.active);
-    if(previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings||
-     Math.abs(priorFold-rig.fold)>1e-8||Math.abs(priorExplosion-rig.explosion)>1e-8)sceneRevision++;
-    rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);
-    rig.group.updateMatrixWorld(true);
-    for(const {source,image} of rig.mirrors){
-     image.visible=front; if(!front)continue;
-     image.matrix.multiplyMatrices(mirrorMatrix,source.matrixWorld);image.matrixWorldNeedsUpdate=true;
+   const rig=active,previousLod=rig.lod.active,previousDraws=rig.hardware.drawSavings;
+   const priorFold=rig.fold,priorExplosion=rig.explosion;
+   rig.lod.update(wantsDetail,now);
+   for(const role of SURFACES){
+    const finish=s.configs[s.selected][role],key=[finish.color,finish.style,'web'].join('/');
+    if(key===rig.surfaceKeys[role]&&(rig.retryAfter[role]===0||now<rig.retryAfter[role]))continue;
+    rig.surfaceKeys[role]=key;rig.retryAfter[role]=0;
+    void rig.materials[role].select({...finish},'web').then(()=>{if(!dead&&current===rig)sceneRevision++;}).catch(error=>{
+     if(!dead&&current===rig&&rig.surfaceKeys[role]===key){console.warn(error);rig.retryAfter[role]=performance.now()+8000;}
+    });
+   }
+   rig.fold=THREE.MathUtils.lerp(value(chapter,customFold,foldValue),value(chapter+1,customFold,foldValue),blend);
+   rig.explosion=rig.compact*THREE.MathUtils.lerp(value(chapter,customExplode,explodeValue),value(chapter+1,customExplode,explodeValue),blend);
+   rig.hardware.update(rig.fold<.000001&&rig.explosion<.000001,rig.lod.active);
+   if(previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings||
+    Math.abs(priorFold-rig.fold)>1e-8||Math.abs(priorExplosion-rig.explosion)>1e-8)sceneRevision++;
+   rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);
+   if(!s.paused&&!s.reduced&&!s.interacting&&!hasManualRotation(s)&&heroWeight>0&&rig.fold<.001&&rig.explosion<.001){
+    lifeTime+=dt;
+    idleRotation=livingPose(lifeTime,cursorX.step(pointer.x,dt,5),cursorY.step(pointer.y,dt,5),false).rotation;
+   }
+   const pose=identity.clone().slerp(idleRotation,s.reduced?0:heroWeight).multiply(sceneMount.rotation);
+   if(1-Math.abs(rig.group.quaternion.dot(pose))>1.e-13){rig.group.quaternion.copy(pose);sceneRevision++;}
+   rig.group.updateMatrixWorld(true);
+   for(const {source,image} of rig.mirrors){
+    image.matrix.multiplyMatrices(mirrorMatrix,source.matrixWorld);image.matrixWorldNeedsUpdate=true;
+   }
+   const a=rig.shots[chapter],b=rig.shots[chapter+1];
+   const frame:Frame={position:a.position.clone().lerp(b.position,blend),rotation:a.rotation.clone().slerp(b.rotation,blend),
+    focus:a.focus.clone().lerp(b.focus,blend),scale:THREE.MathUtils.lerp(a.scale,b.scale,blend),closed:0};
+   let zoomFactor=magnification;
+   if(inspectWeight>0){
+    if(s.focus||macro)frame.position.multiplyScalar(1-inspectWeight);
+    if(s.focus)frame.focus.lerp(v(s.focus),inspectWeight);
+    else if(macro)frame.focus.lerp(partCenter(rig.scene,rig.details[macro]),inspectWeight);
+    if(macro){
+     const extent=rig.details[macro].span*DISPLAY*frame.scale/rig.meta.bounds.size[0];
+     const close=clamp(Math.min(viewWidth*.60,viewHeight*.48)*(macro==='screw'?.24:1)/extent,1,12);
+     zoomFactor*=THREE.MathUtils.lerp(1,close,inspectWeight);
     }
    }
-   function endpoint(slot:number){
-    const rig=rigs[mod(slot)]??active, a=rig.shots[chapter],b=rig.shots[chapter+1];
-    const frame:Frame={position:a.position.clone().lerp(b.position,blend),rotation:a.rotation.clone().slerp(b.rotation,blend),
-     focus:a.focus.clone().lerp(b.focus,blend),scale:THREE.MathUtils.lerp(a.scale,b.scale,blend),closed:0};
-    const selectedWeight=rig===active?proximity:0;
-    let zoomFactor=THREE.MathUtils.lerp(1,magnification,selectedWeight);
-    const detailWeight=inspectWeight*selectedWeight;
-    if(detailWeight>0){
-     if(s.focus||macro)frame.position.multiplyScalar(1-detailWeight);
-     if(s.focus)frame.focus.lerp(v(s.focus),detailWeight);
-     else if(macro)frame.focus.lerp(partCenter(rig.scene,rig.details[macro]),detailWeight);
-     if(macro){
-      const extent=rig.details[macro].span*DISPLAY/rig.meta.bounds.size[0]*frame.scale;
-      const close=clamp(Math.min(viewWidth*.60,viewHeight*.48)*(macro==='screw'?.24:1)/extent,1,12);
-      zoomFactor*=THREE.MathUtils.lerp(1,close,detailWeight);
-     }
-    }
-    const orientation=frame.rotation.clone().premultiply(identity.clone().slerp(viewRotation,selectedWeight));
-    return cameraShot(rig.meta,frame,frame.focus,orientation,zoomFactor);
-   }
-   const slot=Math.floor(phase);
-   const {focus}=orbitCamera(camera,phase,endpoint(slot),endpoint(slot+1),subjectTargetY);
-   // Gently release the optical-center correction between neighboring stations.
-   if(proximity>.0001){
-    const detailed=Boolean(s.focus||macro);
-    const measure=(k:number,out:THREE.Vector2)=>{
-     if(detailed&&k===4){
-      focusPoint.copy(focus).project(camera);return out.set(focusPoint.x,focusPoint.y);
-     }
-     return active.measure(camera,subjects[k],out);
-    };
+   const screenY=subjectTargetY+heroWeight*(portrait?.10:.17);
+   const shot=cameraShot(rig.meta,frame,frame.focus,frame.rotation.clone().premultiply(viewRotation),zoomFactor);
+   const focus=stageCamera(camera,shot,screenY);
+   const measure=(k:number,out:THREE.Vector2)=>{
+    if((s.focus||macro)&&k===4){focusPoint.copy(focus).project(camera);return out.set(focusPoint.x,focusPoint.y);}
+    return active.measure(camera,subjects[k],out);
+   };
+   if(heroWeight<.99999){
     measure(chapter,center);
     if(blend>.0001&&subjects[chapter]!==subjects[chapter+1])center.lerp(measure(chapter+1,nextCenter),blend);
-    center.y-=subjectTargetY;center.multiplyScalar(proximity);centerLens(camera,center);
+    center.y-=screenY;center.multiplyScalar(1-heroWeight);centerLens(camera,center);
    }
-   const customAngle=hasManualRotation(s)||s.cameraAngle!==null;
-   if(!s.focus&&!macro&&magnification<=1.002&&proximity>.001&&(customAngle||inspectWeight>.001)){
-    const weight=proximity*(customAngle?1:inspectWeight);
-    const retreat=fitCameraDistance(camera,active.meshes,shotRect,subjectTargetY)*weight;
-    if(retreat>.00001){
-     camera.translateZ(retreat);camera.position.y=Math.max(RAIL.floorY+.07,camera.position.y);camera.updateMatrixWorld();
-    }
+   let retreat=0;
+   if(!s.focus&&!macro){
+    const viewingAngle=2*Math.acos(Math.min(1,Math.abs(s.rotation.w)));
+    const orbitWeight=smooth(viewingAngle/.40);
+    const fitWeight=(1-smooth((magnification-1)/.32))*Math.max(orbitWeight,inspectWeight);
+    if(fitWeight>0)retreat=fitCameraDistance(camera,active.meshes,shotRect,screenY)*fitWeight;
+    const ringWeight=heroWeight*(1-orbitWeight)*(1-smooth((magnification-1)/.54));
+    if(ringWeight>0)retreat=Math.max(retreat,ringWeight*ringFit(camera,ringBottom));
+   }
+   if(retreat>.00001){
+    camera.translateZ(retreat);camera.position.y=Math.max(RAIL.floorY+.07,camera.position.y);camera.updateMatrixWorld();
    }
    const distance=focus.distanceTo(camera.position);
    reflectionProjection.value=height*camera.projectionMatrix.elements[5];
    try{
     applyStudio(s.lightPreset);
-    for(const rig of rigs)if(rig){
-     const distanceSq=rig.group.position.distanceToSquared(focus);
-     const fill=.21+.79*Math.exp(-distanceSq*.082);
-     for(const part of SURFACES)rig.materials[part].setStudioFill(fill);
-    }
-    const azimuth=orbitAngle(phase);
-    scene.environmentRotation.y=LIGHT_PRESETS[s.lightPreset].environment.yaw+azimuth;
-    const tint=lightStage.update(s.selected,dt,focus,azimuth);
+    const tint=lightStage.update(s.selected,dt,focus,1-heroWeight);
+    contact.opacity=.28*smooth(visibility);
     if(tint!==lastRingTint){
      host.dataset.ringBase=STAGE_COLORS[KNIVES[s.selected]];
      host.style.setProperty('--ring-light','#'+tint.toString(16).padStart(6,'0')); lastRingTint=tint;
@@ -338,9 +399,11 @@ export default function Stage({state,...callbacks}:Props){
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
     post.render(scene,camera,distance,lightStage.color,lightStage.power,s.reduced?0:time,FRONT,REFLECTION_LAYER,
-     [sceneRevision,s.ready.length,s.selected,s.lightPreset,tint].join('/'));
+     [sceneRevision,s.selected,s.lightPreset,tint,visibility].join('/'),smooth(visibility));
    }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
+   if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
    props.current.onFrame(s.selected,s.ready.length);
+   if(!backgroundStarted&&host.dataset.uiPending==='false'){backgroundStarted=true;void prefetch();}
    frames++;frameWindow+=elapsed;
    if(frameWindow>1){
     element.dataset.fps=String(Math.round(frames/frameWindow));frames=0;frameWindow=0;
@@ -352,14 +415,16 @@ export default function Stage({state,...callbacks}:Props){
     const value=active.materials[role].material.userData.preset;
     if(element.dataset[role]!==value)element.dataset[role]=value;
    }
-   element.dataset.zoom=magnification.toFixed(3);element.dataset.orbit=phase.toFixed(4);element.dataset.warmed=String(warmed);
+   element.dataset.zoom=magnification.toFixed(3);element.dataset.orbit=String(s.orbit);element.dataset.warmed=String(firstFrame);
+   element.dataset.products=String(productGroup.children.length);element.dataset.model=active.meta.id;
    input.dataset.dragging=String(s.interacting);
   }
   raf=requestAnimationFrame(animate);
   return ()=>{
-   dead=true;cancelAnimationFrame(raf);observer.disconnect();unbind();document.removeEventListener('visibilitychange',visibility);
+   dead=true;cancelAnimationFrame(raf);observer.disconnect();unbind();document.removeEventListener('visibilitychange',onVisibilityChange);
    element.removeEventListener('webglcontextlost',lost);
-   for(const rig of rigs)if(rig){rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.scene);rig.hardware.dispose();rig.lod.dispose();Object.values(rig.materials).forEach(m=>m.dispose());}
+   input.removeEventListener('pointermove',movePointer);input.removeEventListener('pointerleave',clearPointer);
+   manifestAbort.abort();files.clear();if(current)release(current);if(standby)release(standby);
    textures.dispose();environments.dispose();post.dispose();lightStage.dispose();contact.dispose();renderer.dispose();
   };
  },[state]);
