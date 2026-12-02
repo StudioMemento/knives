@@ -46,11 +46,18 @@ for(const meta of metas)for(const [width,height] of sizes){
  if(!portrait)assert.ok(new Vector3(1,0,0).applyQuaternion(inspect.rotation).x<-.99,'Inspection offers a true side elevation');
  assert.equal(chapterFrame(5,meta,hero,vw,vh,portrait,rect),hero);
 }
-for(let time=0;time<120;time+=.11){
- const e=new Euler().setFromQuaternion(livingPose(time,1,-1,false).rotation);
- for(const angle of [e.x,e.y,e.z])assert.ok(Math.abs(angle)<=IDLE_TILT_LIMIT+1e-8);
+const step=.05;
+let prior=livingPose(0,false),maxSpeed=0,maxYaw=0;
+assert.deepEqual(prior.toArray(),[0,0,0,1]);
+for(let time=step;time<=120;time+=step){
+ const q=livingPose(time,false),angles=new Euler().setFromQuaternion(q);
+ for(const angle of [angles.x,angles.y,angles.z])assert.ok(Math.abs(angle)<=IDLE_TILT_LIMIT+1e-8);
+ maxYaw=Math.max(maxYaw,Math.abs(angles.y));
+ maxSpeed=Math.max(maxSpeed,prior.angleTo(q)/step);
+ prior=q;
 }
-assert.equal(livingPose(4,1,1,true).rotation.w,1);
+assert.ok(Math.abs(maxYaw*180/Math.PI-.85)<.001 && maxSpeed*180/Math.PI<.14);
+assert.deepEqual(livingPose(10.5,true).toArray(),[0,0,0,1]);
 assert.equal(backdropOpacity(0),1);assert.equal(backdropOpacity(.62),0);
 for(let i=0;i<=100;i++){
  const phase=i/100;
@@ -74,7 +81,7 @@ KNIVES.forEach((id,i)=>assert.deepEqual(migrated[i].blade,previous[PREVIOUS_ORDE
 const keyed=Object.fromEntries(KNIVES.map((id,i)=>[id,migrated[i]]));keyed.EDGE.handle={color:8,style:-1};
 assert.deepEqual(catalogueChoices(keyed)[2].handle,catalogueChoices()[2].handle);
 assert.deepEqual(catalogueChoices(keyed)[3].blade,migrated[3].blade);
-console.log('PASS — '+count+' fitted silhouettes, 15° idle tilt, circular rail, bidirectional slide and keyed catalogue migration');
+console.log('PASS — '+count+' fitted silhouettes, sub-degree idle (peak speed below 0.14°/s), circular rail, bidirectional slide and keyed catalogue migration');
 
 const defaults=catalogueChoices();
 for(const [i,knife] of KNIVES.entries()){

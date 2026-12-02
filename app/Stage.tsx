@@ -5,7 +5,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {createExplosion,sampleExplosion,compactExplosion,type ExplodedPart} from './lib/explosion';
 import {stageFrame,chapterFrame,livingPose,presentation,productArea,CAMERA_DISTANCE,DISPLAY,type Frame,type ScreenRect} from './lib/presentation';
-import {stageMount,cameraShot,stageCamera,ringFit,fitCameraDistance,STATION_SCALE,stationHeroRotation} from './lib/orbit-stage';
+import {stageCenter,frameStage,placeProduct,fitProductDepth,STATION_SCALE,stationHeroRotation} from './lib/orbit-stage';
 import {ModelFiles} from './lib/model-files';
 import {AssembledHardware} from './lib/assembled-hardware';
 import {addStockCoordinates,disposeImport,MeshDetail} from './lib/mesh-detail';
@@ -14,7 +14,6 @@ import {RAIL,HERO_PERIOD} from './lib/choreography';
 import {MotionValue} from './lib/motion';
 import {createLightStage,STAGE_COLORS,createStudioEnvironments} from './lib/lighting';
 import {LIGHT_PRESETS,type LightPreset} from './lib/light-presets';
-import {centerLens} from './lib/optics';
 import {createSilhouetteMeter} from './lib/optical-center';
 import {createProductPost} from './lib/product-post';
 import {contactMaterial} from './lib/reflection';
@@ -70,7 +69,6 @@ export default function Stage({state,...callbacks}:Props){
   }
   applyStudio(s.lightPreset);
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),files=new ModelFiles();
-  const sceneMount=stageMount();
   let metas:ModelMeta[]=[],firstFrame=false,backgroundStarted=false;
   function release(rig:Rig){
    rig.group.removeFromParent();
@@ -96,7 +94,7 @@ export default function Stage({state,...callbacks}:Props){
    if(!openClip||!explodeClip){disposeImport(gltf.scene,true);throw Error('Missing animations for '+meta.id);}
    if(initial)props.current.onProgress(65);
    const group=new THREE.Group(),scaleGroup=new THREE.Group(),content=new THREE.Group();group.add(scaleGroup);scaleGroup.add(content);content.add(gltf.scene);scaleGroup.scale.setScalar(DISPLAY/meta.bounds.size[0]);content.position.copy(v(meta.focusPoints.assembled)).negate();
-   group.position.copy(sceneMount.position);group.quaternion.copy(sceneMount.rotation);group.scale.setScalar(STATION_SCALE);
+   group.position.copy(stageCenter);group.scale.setScalar(STATION_SCALE);
    group.name=meta.id;
    const knife=KNIVES[index];
    const materials={blade:new MaterialBinding(knife,'blade',textures),handle:new MaterialBinding(knife,'handle',textures),metals:new MaterialBinding(knife,'metals',textures)};
@@ -192,7 +190,7 @@ export default function Stage({state,...callbacks}:Props){
   const rimAnchor=host.querySelector<HTMLElement>('.ring-anchor')!;
   const dock=host.querySelector<HTMLElement>('.control-dock')!;
   const actions=host.querySelector<HTMLElement>('.knife-nav')!;
-  let lastRingTint=-1,subjectTargetY=0,ringBottom=.82;
+  let lastRingTint=-1,subjectTargetY=0,stageScreenY=0,stageDistance=7;
   let shotRect:ScreenRect=productArea(1);
   function frameShots(rig:Rig){
    const hero=stageFrame(rig.meta,viewWidth,viewHeight,portrait,shotRect,stationHeroRotation(viewWidth/viewHeight));
@@ -209,12 +207,17 @@ export default function Stage({state,...callbacks}:Props){
     renderer.setSize(w,h,false);
     const drawing=renderer.getDrawingBufferSize(new THREE.Vector2());post.resize(drawing.x,drawing.y);
     renderer.transmissionResolutionScale=portrait?.55:.72;
-    camera.aspect=w/h;camera.updateProjectionMatrix();
     viewHeight=2*Math.tan(camera.fov*Math.PI/360)*CAMERA_DISTANCE;viewWidth=viewHeight*w/h;
    }
    const [left,top,right,bottom]=productArea(w/h);
    const dockTop=(dock.getBoundingClientRect().top-viewport.top)/h;
-   ringBottom=Math.min(.83,(actions.getBoundingClientRect().top-viewport.top)/h-.022);
+   if(changed){
+    const actionTop=(actions.getBoundingClientRect().top-viewport.top)/h;
+    const heroBottom=Math.min(bottom,actionTop-(portrait?.018:.025));
+    const heroTop=Math.min(top,Math.max(.09,heroBottom-.56));
+    stageScreenY=1-heroTop-heroBottom+(portrait?.13:.27);
+    stageDistance=frameStage(camera,w/h,stageScreenY,Math.min(.83,actionTop-.022));
+   }
    const safeBottom=Math.min(bottom,dockTop-(portrait?.018:.025));
    const safeTop=Math.min(top,Math.max(.09,safeBottom-.56));
    const half=Math.max(.08,(safeBottom-safeTop)/2);
@@ -251,29 +254,24 @@ export default function Stage({state,...callbacks}:Props){
   });
   const lost=(e:Event)=>{e.preventDefault();cancelAnimationFrame(raf);props.current.onError('The graphics session was interrupted. Reload to restore the showroom.');};
   element.addEventListener('webglcontextlost',lost);
-  const pointer=new THREE.Vector2(),cursorX=new MotionValue(),cursorY=new MotionValue();
-  const movePointer=(event:PointerEvent)=>{
-   if(event.pointerType==='mouse')pointer.set(event.clientX/width*2-1,1-event.clientY/height*2);
-  };
-  const clearPointer=()=>pointer.set(0,0);
-  input.addEventListener('pointermove',movePointer,{passive:true});input.addEventListener('pointerleave',clearPointer);
   const scroll=new MotionValue(),zoom=new MotionValue(1);
   const fold=new MotionValue(),explosion=new MotionValue();
   const customFold=s.customFold.map(x=>new MotionValue(x)),customExplode=s.customExplode.map(x=>new MotionValue(x));
   const viewRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
   const views={side:[0,0],top:[Math.PI/2,0],edge:[0,Math.PI/2],perspective:[.38,-.52]};
   const mirrorMatrix=new THREE.Matrix4().makeTranslation(0,2*RAIL.floorY,0).multiply(new THREE.Matrix4().makeScale(1,-1,1));
-  let last=performance.now(),time=0,lastActivity=-1,frames=0,frameWindow=0,hold=0,visibility=1,lifeTime=0;
-  let idleRotation=new THREE.Quaternion();
+  let last=performance.now(),lastActivity=-1,frames=0,frameWindow=0,hold=0,visibility=1,lifeTime=0;
+  const idleRotation=new THREE.Quaternion(),pose=new THREE.Quaternion();
+  const focus=new THREE.Vector3(),offset=new THREE.Vector3(),lastModelMatrix=new THREE.Matrix4();
   const onVisibilityChange=()=>{last=performance.now();};document.addEventListener('visibilitychange',onVisibilityChange);
   const subjects=['product','blade','handle','handle','product','product'] as const;
-  const center=new THREE.Vector2(),nextCenter=new THREE.Vector2(),focusPoint=new THREE.Vector3();
+  const center=new THREE.Vector2(),nextCenter=new THREE.Vector2();
   function animate(now:number){
    if(dead)return;
    raf=requestAnimationFrame(animate);
    const elapsed=Math.max(0,(now-last)/1000);last=now;
    if(document.hidden||!current)return;
-   const dt=Math.min(.18,elapsed);time+=elapsed;
+   const dt=Math.min(.18,elapsed);
    if(lastActivity!==s.activity){lastActivity=s.activity;hold=0;}
    if(s.reduced)scroll.reset(s.target);
    s.progress=scroll.step(s.target,dt,8);
@@ -315,8 +313,8 @@ export default function Stage({state,...callbacks}:Props){
     const angles=views[s.view as keyof typeof views]??views.side;
     viewOffset.setFromEuler(new THREE.Euler(angles[0],angles[1],0,'YXZ'));
    }
-   const orbit=identity.clone().slerp(viewOffset,inspectWeight).premultiply(s.rotation);
-   viewRotation.slerp(orbit,s.reduced?1:1-Math.exp(-dt*10));
+   const desiredRotation=identity.clone().slerp(viewOffset,inspectWeight).premultiply(s.rotation);
+   viewRotation.slerp(desiredRotation,s.reduced?1:1-Math.exp(-dt*10));
    const foldValue=fold.step(s.closed,dt,10),explodeValue=explosion.step(s.exploded,dt,9);
    customFold.forEach((v,i)=>v.step(s.customFold[i],dt,10));customExplode.forEach((v,i)=>v.step(s.customExplode[i],dt,9));
    const wantsDetail=sectionAt(s.target)!==0||heroWeight<.98||s.zoom>1.05||foldValue>.01||explodeValue>.01||s.focus!==null;
@@ -338,16 +336,8 @@ export default function Stage({state,...callbacks}:Props){
    if(previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings||
     Math.abs(priorFold-rig.fold)>1e-8||Math.abs(priorExplosion-rig.explosion)>1e-8)sceneRevision++;
    rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);
-   if(!s.paused&&!s.reduced&&!s.interacting&&!hasManualRotation(s)&&heroWeight>0&&rig.fold<.001&&rig.explosion<.001){
-    lifeTime+=dt;
-    idleRotation=livingPose(lifeTime,cursorX.step(pointer.x,dt,5),cursorY.step(pointer.y,dt,5),false).rotation;
-   }
-   const pose=identity.clone().slerp(idleRotation,s.reduced?0:heroWeight).multiply(sceneMount.rotation);
-   if(1-Math.abs(rig.group.quaternion.dot(pose))>1.e-13){rig.group.quaternion.copy(pose);sceneRevision++;}
-   rig.group.updateMatrixWorld(true);
-   for(const {source,image} of rig.mirrors){
-    image.matrix.multiplyMatrices(mirrorMatrix,source.matrixWorld);image.matrixWorldNeedsUpdate=true;
-   }
+   if(!s.paused&&!s.reduced&&!s.interacting&&heroWeight>0&&rig.fold<.001&&rig.explosion<.001)lifeTime+=dt;
+   livingPose(lifeTime,s.reduced,idleRotation);
    const a=rig.shots[chapter],b=rig.shots[chapter+1];
    const frame:Frame={position:a.position.clone().lerp(b.position,blend),rotation:a.rotation.clone().slerp(b.rotation,blend),
     focus:a.focus.clone().lerp(b.focus,blend),scale:THREE.MathUtils.lerp(a.scale,b.scale,blend),closed:0};
@@ -362,31 +352,44 @@ export default function Stage({state,...callbacks}:Props){
      zoomFactor*=THREE.MathUtils.lerp(1,close,inspectWeight);
     }
    }
-   const screenY=subjectTargetY+heroWeight*(portrait?.10:.17);
-   const shot=cameraShot(rig.meta,frame,frame.focus,frame.rotation.clone().premultiply(viewRotation),zoomFactor);
-   const focus=stageCamera(camera,shot,screenY);
-   const measure=(k:number,out:THREE.Vector2)=>{
-    if((s.focus||macro)&&k===4){focusPoint.copy(focus).project(camera);return out.set(focusPoint.x,focusPoint.y);}
-    return active.measure(camera,subjects[k],out);
-   };
+   const screenY=THREE.MathUtils.lerp(subjectTargetY,stageScreenY,heroWeight);
+   pose.identity().slerp(idleRotation,heroWeight);
+   rig.group.quaternion.copy(camera.quaternion).multiply(viewRotation).multiply(pose).multiply(frame.rotation);
+   // Zooming out on the platform shrinks the model about its pivot, keeping its tip above the floor.
+   const zoomOutScale=THREE.MathUtils.lerp(1,Math.min(1,magnification),heroWeight);
+   rig.group.scale.setScalar(STATION_SCALE*zoomOutScale);
+   offset.copy(frame.focus).add(rig.content.position)
+    .multiplyScalar(DISPLAY*rig.group.scale.x/rig.meta.bounds.size[0]).applyQuaternion(rig.group.quaternion);
+   const designatedFocus=Boolean(s.focus||macro);
+   let depth=THREE.MathUtils.lerp(CAMERA_DISTANCE*STATION_SCALE/frame.scale,stageDistance,heroWeight)*zoomOutScale/zoomFactor;
+   const lens=camera.projectionMatrix.elements;
+   let x=(1-heroWeight)*lens[0]*frame.position.x/CAMERA_DISTANCE;
+   let y=screenY+(1-heroWeight)*lens[5]*frame.position.y/CAMERA_DISTANCE;
+   placeProduct(rig.group,camera,offset,depth,x,y,focus);
    if(heroWeight<.99999){
+    const measure=(k:number,out:THREE.Vector2)=>{
+     if(designatedFocus&&k===4)return out.set(x,y);
+     return rig.measure(camera,subjects[k],out);
+    };
     measure(chapter,center);
     if(blend>.0001&&subjects[chapter]!==subjects[chapter+1])center.lerp(measure(chapter+1,nextCenter),blend);
-    center.y-=screenY;center.multiplyScalar(1-heroWeight);centerLens(camera,center);
+    x-=center.x*(1-heroWeight);y+=(screenY-center.y)*(1-heroWeight);
+    placeProduct(rig.group,camera,offset,depth,x,y,focus);
+    if(!designatedFocus){
+     const angle=2*Math.acos(Math.min(1,Math.abs(s.rotation.w)));
+     const fit=(1-heroWeight)*(1-smooth((magnification-1)/.32))*Math.max(smooth(angle/.40),inspectWeight);
+     if(fit>0){
+      const retreat=fitProductDepth(camera,rig.meshes,shotRect,screenY,x,y)*fit;
+      if(retreat>.00001){depth+=retreat;placeProduct(rig.group,camera,offset,depth,x,y,focus);}
+     }
+    }
    }
-   let retreat=0;
-   if(!s.focus&&!macro){
-    const viewingAngle=2*Math.acos(Math.min(1,Math.abs(s.rotation.w)));
-    const orbitWeight=smooth(viewingAngle/.40);
-    const fitWeight=(1-smooth((magnification-1)/.32))*Math.max(orbitWeight,inspectWeight);
-    if(fitWeight>0)retreat=fitCameraDistance(camera,active.meshes,shotRect,screenY)*fitWeight;
-    const ringWeight=heroWeight*(1-orbitWeight)*(1-smooth((magnification-1)/.54));
-    if(ringWeight>0)retreat=Math.max(retreat,ringWeight*ringFit(camera,ringBottom));
+   if(!lastModelMatrix.equals(rig.group.matrixWorld)){
+    lastModelMatrix.copy(rig.group.matrixWorld);sceneRevision++;
    }
-   if(retreat>.00001){
-    camera.translateZ(retreat);camera.position.y=Math.max(RAIL.floorY+.07,camera.position.y);camera.updateMatrixWorld();
+   for(const {source,image} of rig.mirrors){
+    image.matrix.multiplyMatrices(mirrorMatrix,source.matrixWorld);image.matrixWorldNeedsUpdate=true;
    }
-   const distance=focus.distanceTo(camera.position);
    reflectionProjection.value=height*camera.projectionMatrix.elements[5];
    try{
     applyStudio(s.lightPreset);
@@ -398,8 +401,8 @@ export default function Stage({state,...callbacks}:Props){
     }
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
-    post.render(scene,camera,distance,lightStage.color,lightStage.power,s.reduced?0:time,FRONT,REFLECTION_LAYER,
-     [sceneRevision,s.selected,s.lightPreset,tint,visibility].join('/'),smooth(visibility));
+    post.render(scene,camera,depth,lightStage.color,lightStage.power,FRONT,REFLECTION_LAYER,
+     [sceneRevision,s.selected,s.lightPreset,tint,visibility,depth,heroWeight].join('/'),smooth(visibility));
    }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
    if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
    props.current.onFrame(s.selected,s.ready.length);
@@ -423,7 +426,6 @@ export default function Stage({state,...callbacks}:Props){
   return ()=>{
    dead=true;cancelAnimationFrame(raf);observer.disconnect();unbind();document.removeEventListener('visibilitychange',onVisibilityChange);
    element.removeEventListener('webglcontextlost',lost);
-   input.removeEventListener('pointermove',movePointer);input.removeEventListener('pointerleave',clearPointer);
    manifestAbort.abort();files.clear();if(current)release(current);if(standby)release(standby);
    textures.dispose();environments.dispose();post.dispose();lightStage.dispose();contact.dispose();renderer.dispose();
   };

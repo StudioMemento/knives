@@ -1,4 +1,4 @@
-# Memento Knives V75
+# Memento Knives V76
 
 La radice dell’archivio è il progetto Next.js. Per Vercel usa il preset Next.js con Node 24. La build genera un sito statico in `out/`.
 
@@ -16,7 +16,9 @@ Sopra la navbar, la fila di azioni contiene modello precedente, lama, esploso, S
 
 ## Asset e rendering
 
-Lo showroom presenta un solo modello al centro del ring. In Stage il prodotto oscilla lentamente sui tre assi attorno al proprio perno. Il cambio in dissolvenza avviene sulla stessa postazione, dopo che il modello richiesto è pronto. Il piano, il ring incassato e gli oggetti condividono la stessa proiezione anche durante lo zoom. La foschia integra la luce lungo il raggio fino alla prima superficie visibile.
+Lo showroom presenta un solo modello al centro del ring. Il piano, il ring e la foschia mantengono una posizione fissa sullo schermo per ciascuna dimensione della finestra. Il trascinamento ruota il prodotto sul suo perno. Zoom, cambio sezione e viste di Inspect agiscono sulla posa e sulla distanza del prodotto. Il cambio in dissolvenza avviene sulla stessa postazione, dopo che il modello richiesto è pronto.
+
+In Stage l’oscillazione principale del coltello raggiunge ±0,85° con un ciclo di 42 secondi. Le altre due rotazioni hanno ampiezze inferiori e periodi diversi. Il gesto manuale sospende l’avanzamento dell’idle e la preferenza di movimento ridotto lo disattiva. Il nome, il prezzo e il riepilogo delle finiture occupano il livello 0. Il modello occupa il livello 1 e occlude i testi lungo la sua sagoma. Logo e controlli restano interattivi al livello 2.
 
 Il manifest attivo è `public/models/v75/manifest.json`. Edge usa i nuovi GLB Stage e Inspect della V75. Le due facce piane di ciascuna guancetta hanno una normale comune fino al raccordo dei fori. Gli altri quattro modelli usano gli asset V74. Le superfici principali e i bordi dei fori usano normali pesate sulla geometria. Le tangenti conservano l’orientamento delle UV. I quindici atlanti delle finiture usano le UV0 della V72. Il secondo canale UV è stato rimosso dagli asset web della V73. La microtrama usa la posizione del materiale nella posa aperta e segue ogni componente anche durante la chiusura e l’esploso.
 

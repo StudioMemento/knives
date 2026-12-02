@@ -21,7 +21,7 @@ uniform sampler2D beauty, geometry, sceneDepth, ground, groundDepth, blurred, fo
 uniform mat4 lens, inverseLens, cameraWorld;
 uniform vec2 pixel,fogPixel;
 uniform vec3 fogTint,ringCenter;
-uniform float ringRadius,ringPower,clockTime,focusDepth,edgeAA,productOpacity;
+uniform float ringRadius,ringPower,focusDepth,edgeAA,productOpacity;
 uniform float aoRadius,aoAmount,aoBias,ssrAmount,sharpness;
 ${opticalDepth}
 vec3 positionAt(vec2 uv,float depth) {
@@ -147,7 +147,11 @@ void main() {
  vec4 plane=texture2D(ground,uvScreen);
  vec4 soft=texture2D(blurred,uvScreen);
  vec4 sharp=vec4(rgb,1.)*src.a*(1.-coc);
- vec4 product=(sharp+(1.-sharp.a)*soft)*productOpacity;
+ vec4 filtered=sharp+(1.-sharp.a)*soft;
+ // Defocus filters the image of the surface. Its solid interior still occludes the typography.
+ float coverage=max(src.a,filtered.a);
+ vec3 surface=filtered.a>.0001?filtered.rgb/filtered.a:rgb;
+ vec4 product=vec4(surface*coverage,coverage)*productOpacity;
  vec4 result=product+(1.-product.a)*plane;
  float endZ=mix(floorZ,min(floorZ,z),src.a*productOpacity);
  vec4 fog=readFog(endZ);
@@ -162,7 +166,7 @@ void main() {
 
 export function createProductPost(renderer:THREE.WebGLRenderer){
  const gl=renderer.getContext() as WebGL2RenderingContext;
- let lastSource='',lastTime=-1;
+ let lastSource='';
  const lastView=new THREE.Matrix4(),lastLens=new THREE.Matrix4();
  const hdr=renderer.extensions.has('EXT_color_buffer_float');
  const type=hdr?THREE.HalfFloatType:THREE.UnsignedByteType;
@@ -181,11 +185,11 @@ export function createProductPost(renderer:THREE.WebGLRenderer){
   lens:{value:new THREE.Matrix4()},inverseLens:{value:new THREE.Matrix4()},cameraWorld:{value:new THREE.Matrix4()},
   pixel:{value:new THREE.Vector2()},productOpacity:{value:1},focusDepth:{value:5},edgeAA:{value:.55},
   fogTint:{value:new THREE.Color()},ringCenter:{value:new THREE.Vector3(0,RAIL.floorY,RAIL.centerZ)},ringRadius:{value:RAIL.radius},
-  ringPower:{value:1},clockTime:{value:0},aoRadius:{value:.10},aoAmount:{value:.36},aoBias:{value:.032},ssrAmount:{value:.50},sharpness:{value:.045}};
+  ringPower:{value:1},aoRadius:{value:.10},aoAmount:{value:.36},aoBias:{value:.032},ssrAmount:{value:.50},sharpness:{value:.045}};
  const mat=new THREE.ShaderMaterial({uniforms,fragmentShader:fragment,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
  const fogPass=new THREE.ShaderMaterial({uniforms,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending,
   fragmentShader:`varying vec2 uvScreen;uniform sampler2D beauty,sceneDepth,groundDepth;
-   uniform mat4 inverseLens,cameraWorld;uniform vec3 fogTint,ringCenter;uniform float ringRadius,ringPower,clockTime,productOpacity;
+   uniform mat4 inverseLens,cameraWorld;uniform vec3 fogTint,ringCenter;uniform float ringRadius,ringPower,productOpacity;
    ${opticalDepth}
    vec3 positionAt(vec2 uv,float depth){vec4 p=inverseLens*vec4(uv*2.-1.,depth*2.-1.,1.);return p.xyz/p.w;}
 // Integrate extinction and in-scattering only along the visible part of each ray.
@@ -210,8 +214,8 @@ vec4 atmosphere(float endZ){
   vec3 p=origin+ray*(start+(float(i)+.5)*stepLength);
   float radial=length(p.xz), shell=radial-ringRadius;
   float enclosure=exp(-.022*radial*radial);
-  float wisp=.72+.18*sin(p.x*1.12+p.z*.73+clockTime*.085)
-                   +.10*sin(p.z*2.15-p.x*.76+p.y*2.4-clockTime*.061);
+  float wisp=.72+.18*sin(p.x*1.12+p.z*.73)
+                   +.10*sin(p.z*2.15-p.x*.76+p.y*2.4);
   float medium=enclosure*exp(-p.y*1.95)*wisp;
   float strip=exp(-1.6*shell*shell-1.6*p.y*p.y);
   float absorb=1.-exp(-stepLength*medium*(.025+.095*strip));
@@ -247,7 +251,7 @@ vec4 atmosphere(float endZ){
  }
  return {
   resize(w:number,h:number){
-   lastSource='';lastTime=-1;
+   lastSource='';
    buffer.samples=supported.find(n=>n<=(w*h>2600000?2:4))??0;
    buffer.setSize(w,h);stage.setSize(w,h);
    const fw=Math.max(1,Math.ceil(w*.40)),fh=Math.max(1,Math.ceil(h*.40));
@@ -256,28 +260,23 @@ vec4 atmosphere(float endZ){
    soft.setSize(sw,sh);ping.setSize(sw,sh);
    split.uniforms.foot.value.set(1/sw,1/sh);uniforms.pixel.value.set(1/w,1/h);uniforms.edgeAA.value=buffer.samples?.48:.91;
   },
-  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,focus:number,tint:THREE.Color,power:number,time:number,products:number,reflections:number,revision:string,opacity=1){
+  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,focus:number,tint:THREE.Color,power:number,products:number,reflections:number,revision:string,opacity=1){
    const changed=revision!==lastSource||!camera.matrixWorld.equals(lastView)||!camera.projectionMatrix.equals(lastLens);
-   // Reuse the depth and beauty passes whenever the camera, product pose and light are unchanged.
-   const fogTime=Math.floor(time*24)/24;
-   if(!changed&&fogTime===lastTime)return;
+   if(!changed)return;
    const mask=camera.layers.mask;
    uniforms.lens.value.copy(camera.projectionMatrix);uniforms.inverseLens.value.copy(camera.projectionMatrixInverse);
    uniforms.productOpacity.value=opacity;uniforms.cameraWorld.value.copy(camera.matrixWorld);uniforms.focusDepth.value=focus;
-   uniforms.fogTint.value.copy(tint);uniforms.ringPower.value=power;uniforms.clockTime.value=fogTime;
+   uniforms.fogTint.value.copy(tint);uniforms.ringPower.value=power;
    try{
-    if(changed){
-     renderer.shadowMap.needsUpdate=true;
-     camera.layers.set(products);renderer.setRenderTarget(buffer);renderer.clear(true,true,false);renderer.render(scene,camera);
-     camera.layers.set(0);camera.layers.enable(reflections);
-     renderer.setRenderTarget(stage);renderer.clear(true,true,false);renderer.render(scene,camera);
-     draw(split,soft);
-     blur.uniforms.inputMap.value=soft.texture;blur.uniforms.stride.value.set(1.6/soft.width,0);draw(blur,ping);
-     blur.uniforms.inputMap.value=ping.texture;blur.uniforms.stride.value.set(0,1.6/soft.height);draw(blur,soft);
-     lastSource=revision;lastView.copy(camera.matrixWorld);lastLens.copy(camera.projectionMatrix);
-    }
-    lastTime=fogTime;
+    renderer.shadowMap.needsUpdate=true;
+    camera.layers.set(products);renderer.setRenderTarget(buffer);renderer.clear(true,true,false);renderer.render(scene,camera);
+    camera.layers.set(0);camera.layers.enable(reflections);
+    renderer.setRenderTarget(stage);renderer.clear(true,true,false);renderer.render(scene,camera);
+    draw(split,soft);
+    blur.uniforms.inputMap.value=soft.texture;blur.uniforms.stride.value.set(1.6/soft.width,0);draw(blur,ping);
+    blur.uniforms.inputMap.value=ping.texture;blur.uniforms.stride.value.set(0,1.6/soft.height);draw(blur,soft);
     draw(fogPass,fogBuffer);draw(mat,null);
+    lastSource=revision;lastView.copy(camera.matrixWorld);lastLens.copy(camera.projectionMatrix);
    }finally{camera.layers.mask=mask;renderer.setRenderTarget(null);}
   },
   dispose(){

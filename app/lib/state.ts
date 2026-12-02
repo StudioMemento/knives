@@ -3,7 +3,7 @@ import catalogue from './catalogue-data.json' with {type:'json'};
 import type {LightPreset} from './light-presets';
 export const KNIVES = ['HYPER','VERTEX','EDGE','TRIS','QUAD'] as const;
 export const PREVIOUS_ORDER = ['HYPER','VERTEX','QUAD','EDGE','TRIS'] as const;
-export const IDLE_TILT_LIMIT = Math.PI / 12;
+export const IDLE_TILT_LIMIT = .85 * Math.PI / 180;
 export const CHAPTERS = ['Stage','Blade','Handle','Metals','Inspect'] as const;
 export const ZOOM_LIMITS = {min: 0.8, max: 2.8} as const;
 export type Surface = 'blade'|'handle'|'metals';

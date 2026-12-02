@@ -1,32 +1,56 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
-import {Matrix4,Mesh,PerspectiveCamera,Quaternion,Vector3} from 'three';
+import {BoxGeometry,Euler,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {stageCamera,stageCenter,stageMount,ringFit} from '../app/lib/orbit-stage.ts';
+import {frameStage,placeProduct,fitProductDepth,stageCenter} from '../app/lib/orbit-stage.ts';
 import {createState,KNIVES,rotateProduct} from '../app/lib/state.ts';
 import {RAIL} from '../app/lib/choreography.ts';
 import {shuffleConfiguration} from '../app/lib/shuffle.ts';
 import {MeshDetail} from '../app/lib/mesh-detail.ts';
 import {shadeSurfaces} from '../tools/assets/v74/normals.mjs';
 
-const eye=new PerspectiveCamera(34,1.66,.05,80);
-const shot={target:new Vector3(),rotation:new Quaternion(),distance:5};
+const eye=new PerspectiveCamera(34,1,.05,80);
+const model=new Group(),part=new Mesh(new BoxGeometry(1.7,.3,.2));
+model.add(part);
+const focus=new Vector3(),zero=new Vector3();
 for(const aspect of [.46,.75,1,1.66,2.4]){
- eye.aspect=aspect;
- const focus=stageCamera(eye,shot,.14);
- const projected=focus.clone().project(eye);
- assert.ok(Math.abs(projected.x)<1e-8&&Math.abs(projected.y-.14)<1e-8);
- assert.deepEqual(focus,stageMount().position);
- assert.equal(stageCenter.x,0);assert.equal(stageCenter.z,RAIL.centerZ);
- eye.translateZ(ringFit(eye,.85));eye.updateMatrixWorld();
- for(let i=0;i<48;i++){
-  const a=i*Math.PI/24;
-  const edge=new Vector3(RAIL.radius*Math.sin(a),RAIL.floorY,RAIL.centerZ+RAIL.radius*Math.cos(a)).project(eye);
-  assert.ok(Math.abs(edge.x)<.891&&edge.y>-.701,'Ring outside hero framing');
+ const screenY=.14;
+ const distance=frameStage(eye,aspect,screenY,.85);
+ const pivot=stageCenter.clone().project(eye);
+ assert.ok(Math.abs(pivot.x)<1e-8&&Math.abs(pivot.y-screenY)<1e-8);
+ const cameraWorld=eye.matrixWorld.clone(),lens=eye.projectionMatrix.clone();
+ const rim=Array.from({length:64},(_,i)=>{
+  const a=i*Math.PI/32;
+  return new Vector3(RAIL.radius*Math.sin(a),RAIL.floorY,RAIL.centerZ+RAIL.radius*Math.cos(a));
+ });
+ const pixels=rim.map(p=>p.clone().project(eye));
+ assert.ok(pixels.every(p=>Math.abs(p.x)<.891&&p.y>-.701),'Ring outside hero framing');
+ for(const angle of [-2.4,-.01,0,.8,2.7]){
+  model.quaternion.setFromEuler(new Euler(angle*.5,angle,-angle*.3));
+  placeProduct(model,eye,zero,distance,0,screenY,focus);
+  assert.ok(model.position.distanceTo(stageCenter)<1e-8,'Drag translated the assembled pivot');
+  const anchor=new Vector3(.3,-.13,.06),offset=anchor.clone().applyQuaternion(model.quaternion);
+  const x=.11,y=-.17,nearDepth=1.4;
+  placeProduct(model,eye,offset,nearDepth,x,y,focus);
+  const rect=[.20,.20,.80,.80];
+  const depth=nearDepth+fitProductDepth(eye,[part],rect,0,x,y);
+  placeProduct(model,eye,offset,depth,x,y,focus);
+  const projected=model.localToWorld(anchor).project(eye);
+  assert.ok(Math.abs(projected.x-x)<1e-8&&Math.abs(projected.y-y)<1e-8,'Zoom lost its model-space anchor');
+  const bbox=part.geometry.boundingBox;
+  for(let i=0;i<8;i++){
+   const p=new Vector3(i&1?bbox.max.x:bbox.min.x,i&2?bbox.max.y:bbox.min.y,i&4?bbox.max.z:bbox.min.z);
+   p.applyMatrix4(part.matrixWorld).project(eye);
+   assert.ok(Math.abs(p.x)<=.600001&&Math.abs(p.y)<=.600001,'Focused subject falls outside safe area');
+  }
+  assert.ok(eye.matrixWorld.equals(cameraWorld)&&eye.projectionMatrix.equals(lens),'Product interaction changed the stage camera');
+  assert.ok(rim.every((p,i)=>p.clone().project(eye).equals(pixels[i])),'Ring moved during a product interaction');
  }
 }
+part.geometry.dispose();part.material.dispose();
+console.log('PASS — fixed stage, pivot rotation, anchored zoom and framing across five aspect ratios');
 const state=createState();
 state.view='clip';state.zoom=2.15;state.focus=[.042,.016,.005];state.orbit=12;
 rotateProduct(state,.83,-.47);

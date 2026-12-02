@@ -87,11 +87,13 @@ export function stageFrame(meta:ModelMeta,width:number,height:number,portrait:bo
 export function chapterFrame(chapter:number,meta:ModelMeta,hero:Frame,width:number,height:number,portrait:boolean,rect=productArea(width/height)){
  return chapter===0||chapter===5?hero:fittedShot(meta,chapter,width,height,portrait,rect);
 }
-export function livingPose(time:number,pointerX:number,pointerY:number,reduced:boolean){
- const limit=IDLE_TILT_LIMIT;
- if(reduced)return {rotation:new Quaternion(),offset:new Vector3()};
- return {
-  rotation:rotation(limit*Math.sin(time*.43+.38*pointerY),limit*Math.sin(time*.33+.7+.4*pointerX),limit*Math.sin(time*.29)),
-  offset:new Vector3(),
- };
+const idleAngles=new Euler();
+export function livingPose(time:number,reduced:boolean,out=new Quaternion()){
+ if(reduced)return out.identity();
+ const fullTurn=2*Math.PI;
+ return out.setFromEuler(idleAngles.set(
+  .38*IDLE_TILT_LIMIT*Math.sin(time*fullTurn/51),
+  IDLE_TILT_LIMIT*Math.sin(time*fullTurn/42),
+  .16*IDLE_TILT_LIMIT*Math.sin(time*fullTurn/59)
+ ));
 }
