@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {createExplosion,sampleExplosion,compactExplosion,type ExplodedPart} from './lib/explosion';
-import {stageFrame,chapterFrame,livingPose,presentation,productArea,CAMERA_DISTANCE,DISPLAY,type Frame,type ScreenRect} from './lib/presentation';
-import {stageCenter,frameStage,placeProduct,fitProductDepth,STATION_SCALE,stationHeroRotation} from './lib/orbit-stage';
+import {stageFrame,chapterFrame,livingPose,presentation,productArea,CAMERA_DISTANCE,DISPLAY,HERO_DIAGONAL,type Frame,type ScreenRect} from './lib/presentation';
+import {frameStage,placeProduct,STATION_SCALE} from './lib/orbit-stage';
+import {zoomProjection} from './lib/optics';
 import {ModelFiles} from './lib/model-files';
 import {AssembledHardware} from './lib/assembled-hardware';
 import {addStockCoordinates,disposeImport,MeshDetail} from './lib/mesh-detail';
@@ -14,7 +15,6 @@ import {RAIL,HERO_PERIOD} from './lib/choreography';
 import {MotionValue} from './lib/motion';
 import {createLightStage,STAGE_COLORS,createStudioEnvironments} from './lib/lighting';
 import {LIGHT_PRESETS,type LightPreset} from './lib/light-presets';
-import {createSilhouetteMeter} from './lib/optical-center';
 import {createProductPost} from './lib/product-post';
 import {contactMaterial} from './lib/reflection';
 import {bindGestures} from './lib/gestures';
@@ -31,7 +31,7 @@ type Rig={
  meta:ModelMeta;group:THREE.Group;content:THREE.Group;scene:THREE.Group;mixer:THREE.AnimationMixer;open:THREE.AnimationAction;
  parts:ExplodedPart[];meshes:THREE.Mesh[];mirrors:{source:THREE.Mesh;image:THREE.Mesh}[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,string>;retryAfter:Record<Surface,number>;
  fold:number;explosion:number;compact:number;shots:Frame[];details:Record<'clip'|'screw',InspectionPart>;
- measure:ReturnType<typeof createSilhouetteMeter>;lod:MeshDetail;hardware:AssembledHardware;
+ lod:MeshDetail;hardware:AssembledHardware;
 };
 const v=(a:number[])=>new THREE.Vector3(a[0],a[1],a[2]);
 const FRONT=3;
@@ -94,7 +94,7 @@ export default function Stage({state,...callbacks}:Props){
    if(!openClip||!explodeClip){disposeImport(gltf.scene,true);throw Error('Missing animations for '+meta.id);}
    if(initial)props.current.onProgress(65);
    const group=new THREE.Group(),scaleGroup=new THREE.Group(),content=new THREE.Group();group.add(scaleGroup);scaleGroup.add(content);content.add(gltf.scene);scaleGroup.scale.setScalar(DISPLAY/meta.bounds.size[0]);content.position.copy(v(meta.focusPoints.assembled)).negate();
-   group.position.copy(stageCenter);group.scale.setScalar(STATION_SCALE);
+   group.scale.setScalar(STATION_SCALE);
    group.name=meta.id;
    const knife=KNIVES[index];
    const materials={blade:new MaterialBinding(knife,'blade',textures),handle:new MaterialBinding(knife,'handle',textures),metals:new MaterialBinding(knife,'metals',textures)};
@@ -133,7 +133,7 @@ export default function Stage({state,...callbacks}:Props){
     addStockCoordinates(mesh.geometry,bindMatrix);
     lod.register(mesh,bindMatrix,mirrorByMesh.get(mesh));
    }
-   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,mirrors,materials,surfaceKeys,retryAfter:{blade:0,handle:0,metals:0},lod,hardware:new AssembledHardware(gltf.scene,meshes),measure:createSilhouetteMeter(meta.id,meshes),
+   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,mirrors,materials,surfaceKeys,retryAfter:{blade:0,handle:0,metals:0},lod,hardware:new AssembledHardware(gltf.scene,meshes),
     fold:0,explosion:0,compact:compactExplosion(parts,DISPLAY*STATION_SCALE),shots:[],details:inspectionParts(gltf.scene,meshes,meta.focusPoints.handle[2])};
    if(initial)props.current.onProgress(94);
    return rig;
@@ -190,10 +190,12 @@ export default function Stage({state,...callbacks}:Props){
   const rimAnchor=host.querySelector<HTMLElement>('.ring-anchor')!;
   const dock=host.querySelector<HTMLElement>('.control-dock')!;
   const actions=host.querySelector<HTMLElement>('.knife-nav')!;
-  let lastRingTint=-1,subjectTargetY=0,stageScreenY=0,stageDistance=7;
+  const navigation=host.querySelector<HTMLElement>('.sequence-nav')!;
+  const restingLens=new THREE.Matrix4(),ringOnScreen=new THREE.Vector2();
+  let lastRingTint=-1,subjectTargetY=0,layoutRevision=0;
   let shotRect:ScreenRect=productArea(1);
-  function frameShots(rig:Rig){
-   const hero=stageFrame(rig.meta,viewWidth,viewHeight,portrait,shotRect,stationHeroRotation(viewWidth/viewHeight));
+  function frameShots(rig:Rig,newViewport=true){
+   const hero=newViewport||!rig.shots.length?stageFrame(rig.meta,viewWidth,viewHeight):rig.shots[0];
    rig.shots=[hero,...[1,2,3,4].map(i=>chapterFrame(i,rig.meta,hero,viewWidth,viewHeight,portrait,shotRect)),hero];
   }
   const resize=()=>{
@@ -207,16 +209,20 @@ export default function Stage({state,...callbacks}:Props){
     renderer.setSize(w,h,false);
     const drawing=renderer.getDrawingBufferSize(new THREE.Vector2());post.resize(drawing.x,drawing.y);
     renderer.transmissionResolutionScale=portrait?.55:.72;
-    viewHeight=2*Math.tan(camera.fov*Math.PI/360)*CAMERA_DISTANCE;viewWidth=viewHeight*w/h;
    }
    const [left,top,right,bottom]=productArea(w/h);
    const dockTop=(dock.getBoundingClientRect().top-viewport.top)/h;
    if(changed){
-    const actionTop=(actions.getBoundingClientRect().top-viewport.top)/h;
+    // The additional trays move the action row. Frame the stage from the fixed navbar.
+    const actionHeight=actions.getBoundingClientRect().height+parseFloat(getComputedStyle(dock).rowGap)+parseFloat(getComputedStyle(navigation).marginTop);
+    const actionTop=(navigation.getBoundingClientRect().top-viewport.top-actionHeight)/h;
     const heroBottom=Math.min(bottom,actionTop-(portrait?.018:.025));
     const heroTop=Math.min(top,Math.max(.09,heroBottom-.56));
-    stageScreenY=1-heroTop-heroBottom+(portrait?.13:.27);
-    stageDistance=frameStage(camera,w/h,stageScreenY,Math.min(.83,actionTop-.022));
+    const stageScreenY=1-heroTop-heroBottom+(portrait?.13:.27);
+    ringOnScreen.copy(frameStage(camera,w/h,stageScreenY,Math.min(.83,actionTop-.022)));
+    restingLens.copy(camera.projectionMatrix);
+    viewHeight=2*CAMERA_DISTANCE/restingLens.elements[5];viewWidth=viewHeight*w/h;
+    layoutRevision++;
    }
    const safeBottom=Math.min(bottom,dockTop-(portrait?.018:.025));
    const safeTop=Math.min(top,Math.max(.09,safeBottom-.56));
@@ -226,7 +232,7 @@ export default function Stage({state,...callbacks}:Props){
    const baseline=rimAnchor.getBoundingClientRect().top-viewport.top;
    host.style.setProperty('--floor-top',(baseline-.16*h)+'px');
    if(!changed&&next.every((v,i)=>Math.abs(v-shotRect[i])<.00001))return;
-   shotRect=next;if(current)frameShots(current);
+   shotRect=next;if(current)frameShots(current,changed);
   };
   resize();
   const observer=new ResizeObserver(resize);
@@ -261,11 +267,11 @@ export default function Stage({state,...callbacks}:Props){
   const views={side:[0,0],top:[Math.PI/2,0],edge:[0,Math.PI/2],perspective:[.38,-.52]};
   const mirrorMatrix=new THREE.Matrix4().makeTranslation(0,2*RAIL.floorY,0).multiply(new THREE.Matrix4().makeScale(1,-1,1));
   let last=performance.now(),lastActivity=-1,frames=0,frameWindow=0,hold=0,visibility=1,lifeTime=0;
-  const idleRotation=new THREE.Quaternion(),pose=new THREE.Quaternion();
+  const idleRotation=new THREE.Quaternion();
   const focus=new THREE.Vector3(),offset=new THREE.Vector3(),lastModelMatrix=new THREE.Matrix4();
   const onVisibilityChange=()=>{last=performance.now();};document.addEventListener('visibilitychange',onVisibilityChange);
-  const subjects=['product','blade','handle','handle','product','product'] as const;
-  const center=new THREE.Vector2(),nextCenter=new THREE.Vector2();
+  const framedFocus=new THREE.Vector3(),framedScreen=new THREE.Vector2(),targetScreen=new THREE.Vector2();
+  let framedDepth=0,framedModel='',framedLayout=-1;
   function animate(now:number){
    if(dead)return;
    raf=requestAnimationFrame(animate);
@@ -274,7 +280,7 @@ export default function Stage({state,...callbacks}:Props){
    const dt=Math.min(.18,elapsed);
    if(lastActivity!==s.activity){lastActivity=s.activity;hold=0;}
    if(s.reduced)scroll.reset(s.target);
-   s.progress=scroll.step(s.target,dt,8);
+   s.progress=s.interacting?scroll.value:scroll.step(s.target,dt,8);
    const u=mod(s.progress),chapter=Math.floor(u),blend=smooth(u-chapter);
    const heroWeight=1-smooth(Math.min(u,5-u)),inspectWeight=1-smooth(Math.min(1,Math.abs(u-4)));
    const auto=host.dataset.uiPending==='false'&&sectionAt(s.target)===0&&heroWeight>.999&&!s.reduced&&!s.paused&&!s.interacting&&s.closed===0&&s.exploded===0&&s.zoom===1&&!hasManualRotation(s);
@@ -302,7 +308,12 @@ export default function Stage({state,...callbacks}:Props){
     if(s.reduced)visibility=1;
    }
    const active=current;
-   const magnification=s.reduced?s.zoom:zoom.step(s.zoom,dt,16);
+   if(s.reduced)zoom.reset(s.zoom);
+   const magnification=zoom.step(s.zoom,dt,14);
+   if(camera.zoom!==magnification){
+    camera.zoom=magnification;
+    zoomProjection(camera,restingLens,ringOnScreen,magnification);
+   }
    const macro=s.view==='clip'||s.view==='screw'?s.view:null;
    const viewOffset=new THREE.Quaternion();
    if(macro){
@@ -317,7 +328,8 @@ export default function Stage({state,...callbacks}:Props){
    viewRotation.slerp(desiredRotation,s.reduced?1:1-Math.exp(-dt*10));
    const foldValue=fold.step(s.closed,dt,10),explodeValue=explosion.step(s.exploded,dt,9);
    customFold.forEach((v,i)=>v.step(s.customFold[i],dt,10));customExplode.forEach((v,i)=>v.step(s.customExplode[i],dt,9));
-   const wantsDetail=sectionAt(s.target)!==0||heroWeight<.98||s.zoom>1.05||foldValue>.01||explodeValue>.01||s.focus!==null;
+   const wantsDetail=sectionAt(s.target)!==0||heroWeight<.98||s.zoom>1.05||foldValue>.01||explodeValue>.01||s.focus!==null||
+    (firstFrame&&Math.hypot(width,height)*HERO_DIAGONAL>=640);
    const value=(n:number,custom:MotionValue[],normal:number)=>n>=1&&n<=3?custom[n-1].value:normal;
    const rig=active,previousLod=rig.lod.active,previousDraws=rig.hardware.drawSavings;
    const priorFold=rig.fold,priorExplosion=rig.explosion;
@@ -336,12 +348,12 @@ export default function Stage({state,...callbacks}:Props){
    if(previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings||
     Math.abs(priorFold-rig.fold)>1e-8||Math.abs(priorExplosion-rig.explosion)>1e-8)sceneRevision++;
    rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);
-   if(!s.paused&&!s.reduced&&!s.interacting&&heroWeight>0&&rig.fold<.001&&rig.explosion<.001)lifeTime+=dt;
+   if(!s.paused&&!s.reduced&&!s.interacting)lifeTime+=dt;
    livingPose(lifeTime,s.reduced,idleRotation);
    const a=rig.shots[chapter],b=rig.shots[chapter+1];
    const frame:Frame={position:a.position.clone().lerp(b.position,blend),rotation:a.rotation.clone().slerp(b.rotation,blend),
     focus:a.focus.clone().lerp(b.focus,blend),scale:THREE.MathUtils.lerp(a.scale,b.scale,blend),closed:0};
-   let zoomFactor=magnification;
+   let detailMagnification=1;
    if(inspectWeight>0){
     if(s.focus||macro)frame.position.multiplyScalar(1-inspectWeight);
     if(s.focus)frame.focus.lerp(v(s.focus),inspectWeight);
@@ -349,41 +361,24 @@ export default function Stage({state,...callbacks}:Props){
     if(macro){
      const extent=rig.details[macro].span*DISPLAY*frame.scale/rig.meta.bounds.size[0];
      const close=clamp(Math.min(viewWidth*.60,viewHeight*.48)*(macro==='screw'?.24:1)/extent,1,12);
-     zoomFactor*=THREE.MathUtils.lerp(1,close,inspectWeight);
+     detailMagnification=THREE.MathUtils.lerp(1,close,inspectWeight);
     }
    }
-   const screenY=THREE.MathUtils.lerp(subjectTargetY,stageScreenY,heroWeight);
-   pose.identity().slerp(idleRotation,heroWeight);
-   rig.group.quaternion.copy(camera.quaternion).multiply(viewRotation).multiply(pose).multiply(frame.rotation);
-   // Zooming out on the platform shrinks the model about its pivot, keeping its tip above the floor.
-   const zoomOutScale=THREE.MathUtils.lerp(1,Math.min(1,magnification),heroWeight);
-   rig.group.scale.setScalar(STATION_SCALE*zoomOutScale);
-   offset.copy(frame.focus).add(rig.content.position)
-    .multiplyScalar(DISPLAY*rig.group.scale.x/rig.meta.bounds.size[0]).applyQuaternion(rig.group.quaternion);
-   const designatedFocus=Boolean(s.focus||macro);
-   let depth=THREE.MathUtils.lerp(CAMERA_DISTANCE*STATION_SCALE/frame.scale,stageDistance,heroWeight)*zoomOutScale/zoomFactor;
-   const lens=camera.projectionMatrix.elements;
-   let x=(1-heroWeight)*lens[0]*frame.position.x/CAMERA_DISTANCE;
-   let y=screenY+(1-heroWeight)*lens[5]*frame.position.y/CAMERA_DISTANCE;
-   placeProduct(rig.group,camera,offset,depth,x,y,focus);
-   if(heroWeight<.99999){
-    const measure=(k:number,out:THREE.Vector2)=>{
-     if(designatedFocus&&k===4)return out.set(x,y);
-     return rig.measure(camera,subjects[k],out);
-    };
-    measure(chapter,center);
-    if(blend>.0001&&subjects[chapter]!==subjects[chapter+1])center.lerp(measure(chapter+1,nextCenter),blend);
-    x-=center.x*(1-heroWeight);y+=(screenY-center.y)*(1-heroWeight);
-    placeProduct(rig.group,camera,offset,depth,x,y,focus);
-    if(!designatedFocus){
-     const angle=2*Math.acos(Math.min(1,Math.abs(s.rotation.w)));
-     const fit=(1-heroWeight)*(1-smooth((magnification-1)/.32))*Math.max(smooth(angle/.40),inspectWeight);
-     if(fit>0){
-      const retreat=fitProductDepth(camera,rig.meshes,shotRect,screenY,x,y)*fit;
-      if(retreat>.00001){depth+=retreat;placeProduct(rig.group,camera,offset,depth,x,y,focus);}
-     }
-    }
-   }
+   // Chapter shots are composed in model space. Turning the product never
+   // recalculates its screen centre or its distance from the lens.
+   targetScreen.set(2*frame.position.x/viewWidth,(1-heroWeight)*subjectTargetY+2*frame.position.y/viewHeight);
+   const targetDepth=CAMERA_DISTANCE*STATION_SCALE/(frame.scale*detailMagnification);
+   const snap=s.reduced||framedModel!==rig.meta.id||framedLayout!==layoutRevision;
+   // An early grab can interrupt a chapter transition. Hold its current pivot
+   // and framing until release, while pointer rotation and pinch stay live.
+   const follow=snap?1:s.interacting?0:1-Math.exp(-dt*14);
+   framedFocus.lerp(frame.focus,follow);framedScreen.lerp(targetScreen,follow);
+   framedDepth=THREE.MathUtils.lerp(framedDepth,targetDepth,follow);
+   framedModel=rig.meta.id;framedLayout=layoutRevision;
+   rig.group.quaternion.copy(camera.quaternion).multiply(viewRotation).multiply(idleRotation).multiply(frame.rotation);
+   offset.copy(framedFocus).add(rig.content.position)
+    .multiplyScalar(DISPLAY*STATION_SCALE/rig.meta.bounds.size[0]).applyQuaternion(rig.group.quaternion);
+   placeProduct(rig.group,camera,offset,framedDepth,framedScreen.x,framedScreen.y,focus);
    if(!lastModelMatrix.equals(rig.group.matrixWorld)){
     lastModelMatrix.copy(rig.group.matrixWorld);sceneRevision++;
    }
@@ -401,8 +396,8 @@ export default function Stage({state,...callbacks}:Props){
     }
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
-    post.render(scene,camera,depth,lightStage.color,lightStage.power,FRONT,REFLECTION_LAYER,
-     [sceneRevision,s.selected,s.lightPreset,tint,visibility,depth,heroWeight].join('/'),smooth(visibility));
+    post.render(scene,camera,framedDepth,lightStage.color,lightStage.power,FRONT,REFLECTION_LAYER,
+     [sceneRevision,s.selected,s.lightPreset,tint,visibility,framedDepth,heroWeight].join('/'),smooth(visibility));
    }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
    if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
    props.current.onFrame(s.selected,s.ready.length);

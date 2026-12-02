@@ -52,7 +52,7 @@ for(const meta of metas){
   const viewWidth=2*Math.tan(34*Math.PI/360)*9.5*width/height;
   const rect=[.05,.075,.95,.925];
   const viewHeight=viewWidth*height/width;
-  const shot=chapterFrame(4,meta,stageFrame(meta,viewWidth,viewHeight,mobile),viewWidth,viewHeight,mobile);group.position.copy(shot.position);
+  const shot=chapterFrame(4,meta,stageFrame(meta,viewWidth,viewHeight),viewWidth,viewHeight,mobile);group.position.copy(shot.position);
   for(const fold of [0,.5,1])for(const amount of [0,.5,1])for(const [vp,vy] of [[0,0],[Math.PI/2,0],[0,Math.PI/2],[-.33,.56]])for(const pitch of [-1.05,0,1.05])for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
    open.time=fold*meta.motion.closedTime;mixer.update(0);sampleExplosion(parts,amount*compact);
    group.quaternion.copy(canonical).multiply(rotation(vp+pitch,vy+yaw,0));

@@ -294,7 +294,8 @@ h1,h2,h3,p{margin:0}
 
 /* Panels, product actions and chapter navigation share one safe-area rail. */
 .control-dock {--action-nav-gap:clamp(17px,3.8dvh,42px);row-gap:clamp(4px,.75dvh,8px)}
-.knife-nav {margin-bottom:var(--action-nav-gap)}
+.sequence-nav {margin-top:var(--action-nav-gap)}
+.dock-tools {margin-top:clamp(3px,.65dvh,7px)}
 .shuffle-action svg {width:27px;height:27px}
 .experience[data-section="stage"] .dock-tools {display:none}
 .experience {--foot:max(clamp(8px,2.1dvh,22px),calc(env(safe-area-inset-bottom) + 5px));

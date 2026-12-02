@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {Vector3,PerspectiveCamera,Euler} from 'three';
+import {frameStage} from '../app/lib/orbit-stage.ts';
 import {chapterFrame,stageFrame,livingPose,productArea,CAMERA_DISTANCE,DISPLAY} from '../app/lib/presentation.ts';
 import {backdropOpacity,slotOffset,railPoint,RAIL} from '../app/lib/choreography.ts';
 import {KNIVES,PREVIOUS_ORDER,IDLE_TILT_LIMIT} from '../app/lib/state.ts';
@@ -11,10 +12,12 @@ const hulls=JSON.parse(fs.readFileSync('app/lib/shot-outlines.json'));
 const sizes=[[320,568],[390,844],[430,932],[768,1024],[844,390],[1366,768],[1440,900],[2560,1080],[3440,1440],[3840,1080]];
 let count=0;
 for(const meta of metas)for(const [width,height] of sizes){
- const portrait=height>width,vh=2*Math.tan(34*Math.PI/360)*CAMERA_DISTANCE,vw=vh*width/height;
- const camera=new PerspectiveCamera(34,width/height,.05,80);camera.position.z=CAMERA_DISTANCE;camera.updateMatrixWorld();
+ const portrait=height>width,camera=new PerspectiveCamera(34,width/height,.05,80);
+ frameStage(camera,width/height,.2,.8);
+ const vh=2*CAMERA_DISTANCE/camera.projectionMatrix.elements[5],vw=vh*width/height;
+ camera.quaternion.identity();camera.position.set(0,0,CAMERA_DISTANCE);camera.updateMatrixWorld();
  const rect=productArea(width/height);
- const stage=stageFrame(meta,vw,vh,portrait,rect);
+ const stage=stageFrame(meta,vw,vh);
  const shots=[0,1,2,3,4].map(i=>chapterFrame(i,meta,stage,vw,vh,portrait,rect));
  for(const [i,shot] of shots.entries()){
   const key=i===1?'blade':i===2||i===3?'folded':'assembled';
@@ -25,19 +28,26 @@ for(const meta of metas)for(const [width,height] of sizes){
   }
   const [l,t,r,b]=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
   const eps=.001;
-  assert.ok(l>=rect[0]-eps&&r<=rect[2]+eps&&t>=rect[1]-eps&&b<=rect[3]+eps,meta.id+' clips '+key);
-  const fillX=(r-l)/(rect[2]-rect[0]),fillY=(b-t)/(rect[3]-rect[1]);
-  if(i===0&&width/height>2.2){
-   assert.ok((b-t)*height/((r-l)*width)<.54,'The visible ultrawide silhouette keeps its shallow diagonal');
+  if(i===0){
+   let longestSquared=0;
+   for(let a=1;a<xs.length;a++)for(let b=0;b<a;b++){
+    const dx=(xs[a]-xs[b])*width,dy=(ys[a]-ys[b])*height;
+    longestSquared=Math.max(longestSquared,dx*dx+dy*dy);
+   }
+   const fraction=Math.sqrt(longestSquared)/Math.hypot(width,height);
+   assert.ok(Math.abs(fraction-.90)<.00025,meta.id+' hero diagonal '+fraction);
+   assert.ok(Math.min(l,t,1-r,1-b)>.015,'Hero clipped on '+width+'×'+height);
+  }else{
+   assert.ok(l>=rect[0]-eps&&r<=rect[2]+eps&&t>=rect[1]-eps&&b<=rect[3]+eps,meta.id+' clips '+key);
+   const fillX=(r-l)/(rect[2]-rect[0]),fillY=(b-t)/(rect[3]-rect[1]);
+   assert.ok(Math.max(fillX,fillY)>.998,'The selected component fills its own chapter area');
+   if((i!==4||portrait)&&width/height<=3)assert.ok(Math.min(fillX,fillY)>.98,meta.id+' '+i);
   }
-  assert.ok(Math.max(fillX,fillY)>.998,'Every shot uses the available product area');
-  const modelLabel=JSON.stringify({model:meta.id,width,height,i,fillX,fillY});
-  if((i!==4||portrait)&&width/height<=3)assert.ok(Math.min(fillX,fillY)>.98,modelLabel);
   count++;
  }
  const [hero,blade,handle,detail,inspect]=shots;
- assert.ok(blade.scale>hero.scale*1.4,'The blade has its own close-up');
- if(width/height<=3)assert.ok(handle.scale>hero.scale*1.24,'Folded handles are magnified');
+ assert.deepEqual(blade.focus.toArray(),meta.focusPoints.blade);
+ assert.deepEqual(handle.focus.toArray(),meta.focusPoints.handle);
  assert.equal(handle.closed,1);assert.equal(detail.closed,1);assert.equal(blade.closed,0);
  assert.ok(new Vector3(0,1,0).applyQuaternion(detail.rotation).z>.83,'Details shows the upper profile');
  const axis=new Vector3(1,0,0).applyQuaternion(hero.rotation);
@@ -47,16 +57,18 @@ for(const meta of metas)for(const [width,height] of sizes){
  assert.equal(chapterFrame(5,meta,hero,vw,vh,portrait,rect),hero);
 }
 const step=.05;
-let prior=livingPose(0,false),maxSpeed=0,maxYaw=0;
-assert.deepEqual(prior.toArray(),[0,0,0,1]);
+let prior=livingPose(0,false),maxSpeed=0;
+const peaks=[0,0,0];
+assert.equal(prior.w,1);
 for(let time=step;time<=120;time+=step){
  const q=livingPose(time,false),angles=new Euler().setFromQuaternion(q);
  for(const angle of [angles.x,angles.y,angles.z])assert.ok(Math.abs(angle)<=IDLE_TILT_LIMIT+1e-8);
- maxYaw=Math.max(maxYaw,Math.abs(angles.y));
+ [angles.x,angles.y,angles.z].forEach((a,i)=>{peaks[i]=Math.max(peaks[i],Math.abs(a));});
  maxSpeed=Math.max(maxSpeed,prior.angleTo(q)/step);
  prior=q;
 }
-assert.ok(Math.abs(maxYaw*180/Math.PI-.85)<.001 && maxSpeed*180/Math.PI<.14);
+assert.ok(peaks.every(p=>Math.abs(p*180/Math.PI-2)<.0001));
+assert.ok(maxSpeed*180/Math.PI<.33);
 assert.deepEqual(livingPose(10.5,true).toArray(),[0,0,0,1]);
 assert.equal(backdropOpacity(0),1);assert.equal(backdropOpacity(.62),0);
 for(let i=0;i<=100;i++){
@@ -81,7 +93,7 @@ KNIVES.forEach((id,i)=>assert.deepEqual(migrated[i].blade,previous[PREVIOUS_ORDE
 const keyed=Object.fromEntries(KNIVES.map((id,i)=>[id,migrated[i]]));keyed.EDGE.handle={color:8,style:-1};
 assert.deepEqual(catalogueChoices(keyed)[2].handle,catalogueChoices()[2].handle);
 assert.deepEqual(catalogueChoices(keyed)[3].blade,migrated[3].blade);
-console.log('PASS — '+count+' fitted silhouettes, sub-degree idle (peak speed below 0.14°/s), circular rail, bidirectional slide and keyed catalogue migration');
+console.log('PASS — '+count+' fitted silhouettes, 90% opening diagonals and slow 2° idle on all axes, circular rail, bidirectional slide and keyed catalogue migration');
 
 const defaults=catalogueChoices();
 for(const [i,knife] of KNIVES.entries()){

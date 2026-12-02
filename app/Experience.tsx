@@ -125,7 +125,7 @@ export default function Experience(){
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
  const uiReady=ready>0&&artReady;
 
- return <main ref={host} className="experience" data-version="76" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="77" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
@@ -138,6 +138,14 @@ export default function Experience(){
 
   <div className="ring-anchor" aria-hidden="true"/>
   <footer className="control-dock">
+   <div className="knife-nav" role="group" aria-label="Model selection and pose">
+   <button type="button" className="knife-step previous" aria-label="Previous model"
+    disabled={!uiReady} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
+   <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:s} onValue={setRange}/>
+   <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes and lighting" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
+   <button type="button" className="knife-step next" aria-label="Next model"
+    disabled={!uiReady} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
+   </div>
    <div className="dock-tools">
     {SURFACES.map((surface,i)=>
      <section key={surface} className="hud-layer" aria-hidden={section!==i+1} inert={section!==i+1}
@@ -148,14 +156,6 @@ export default function Experience(){
      <TechnicalHud value={s} lightPreset={s.lightPreset} model={selected} onView={preset}
       onLight={id=>{s.lightPreset=id;s.activity++;refresh();}}/>
     </section>
-   </div>
-   <div className="knife-nav" role="group" aria-label="Model selection and pose">
-   <button type="button" className="knife-step previous" aria-label="Previous model"
-    disabled={!uiReady} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
-   <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:s} onValue={setRange}/>
-   <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes and lighting" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
-   <button type="button" className="knife-step next" aria-label="Next model"
-    disabled={!uiReady} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
    </div>
    <nav className="sequence-nav" data-chrome aria-label="Showroom navigation">
     {CHAPTERS.map((name,i)=><button key={name} type="button" className="chapter-button" aria-label={'Go to '+name}

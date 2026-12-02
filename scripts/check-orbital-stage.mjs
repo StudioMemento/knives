@@ -1,56 +1,50 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
-import {BoxGeometry,Euler,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three';
+import {Euler,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {frameStage,placeProduct,fitProductDepth,stageCenter} from '../app/lib/orbit-stage.ts';
-import {createState,KNIVES,rotateProduct} from '../app/lib/state.ts';
+import {frameStage,placeProduct} from '../app/lib/orbit-stage.ts';
+import {zoomProjection} from '../app/lib/optics.ts';
+import {createState,rotateProduct} from '../app/lib/state.ts';
 import {RAIL} from '../app/lib/choreography.ts';
 import {shuffleConfiguration} from '../app/lib/shuffle.ts';
 import {MeshDetail} from '../app/lib/mesh-detail.ts';
 import {shadeSurfaces} from '../tools/assets/v74/normals.mjs';
 
-const eye=new PerspectiveCamera(34,1,.05,80);
-const model=new Group(),part=new Mesh(new BoxGeometry(1.7,.3,.2));
-model.add(part);
-const focus=new Vector3(),zero=new Vector3();
-for(const aspect of [.46,.75,1,1.66,2.4]){
- const screenY=.14;
- const distance=frameStage(eye,aspect,screenY,.85);
- const pivot=stageCenter.clone().project(eye);
- assert.ok(Math.abs(pivot.x)<1e-8&&Math.abs(pivot.y-screenY)<1e-8);
- const cameraWorld=eye.matrixWorld.clone(),lens=eye.projectionMatrix.clone();
+const eye=new PerspectiveCamera(34,1,.05,80),model=new Group(),focus=new Vector3();
+for(const aspect of [.46,.75,1,1.66,2.4,3.55]){
+ const ringCenter=frameStage(eye,aspect,.14,.85);
+ const cameraWorld=eye.matrixWorld.clone(),base=eye.projectionMatrix.clone();
  const rim=Array.from({length:64},(_,i)=>{
   const a=i*Math.PI/32;
-  return new Vector3(RAIL.radius*Math.sin(a),RAIL.floorY,RAIL.centerZ+RAIL.radius*Math.cos(a));
+  return new Vector3(RAIL.radius*Math.sin(a),RAIL.floorY-.019,RAIL.centerZ+RAIL.radius*Math.cos(a));
  });
- const pixels=rim.map(p=>p.clone().project(eye));
- assert.ok(pixels.every(p=>Math.abs(p.x)<.891&&p.y>-.701),'Ring outside hero framing');
- for(const angle of [-2.4,-.01,0,.8,2.7]){
-  model.quaternion.setFromEuler(new Euler(angle*.5,angle,-angle*.3));
-  placeProduct(model,eye,zero,distance,0,screenY,focus);
-  assert.ok(model.position.distanceTo(stageCenter)<1e-8,'Drag translated the assembled pivot');
-  const anchor=new Vector3(.3,-.13,.06),offset=anchor.clone().applyQuaternion(model.quaternion);
-  const x=.11,y=-.17,nearDepth=1.4;
-  placeProduct(model,eye,offset,nearDepth,x,y,focus);
-  const rect=[.20,.20,.80,.80];
-  const depth=nearDepth+fitProductDepth(eye,[part],rect,0,x,y);
-  placeProduct(model,eye,offset,depth,x,y,focus);
-  const projected=model.localToWorld(anchor).project(eye);
-  assert.ok(Math.abs(projected.x-x)<1e-8&&Math.abs(projected.y-y)<1e-8,'Zoom lost its model-space anchor');
-  const bbox=part.geometry.boundingBox;
-  for(let i=0;i<8;i++){
-   const p=new Vector3(i&1?bbox.max.x:bbox.min.x,i&2?bbox.max.y:bbox.min.y,i&4?bbox.max.z:bbox.min.z);
-   p.applyMatrix4(part.matrixWorld).project(eye);
-   assert.ok(Math.abs(p.x)<=.600001&&Math.abs(p.y)<=.600001,'Focused subject falls outside safe area');
+ const resting=rim.map(p=>p.clone().project(eye));
+ assert.ok(resting.every(p=>Math.abs(p.x)<.891&&p.y>-.701),'Ring outside initial framing');
+ const anchor=new Vector3(.3,-.13,.06),x=.08,y=.17,depth=3.1;
+ for(const zoom of [1,.8,1.4,2.8,1]){
+  zoomProjection(eye,base,ringCenter,zoom);
+  const lens=eye.projectionMatrix.clone(),pivot=new Vector3();
+  for(const [i,p] of rim.entries()){
+   const q=p.clone().project(eye),r=resting[i];
+   assert.ok(Math.abs(q.x-ringCenter.x-zoom*(r.x-ringCenter.x))<1e-8);
+   assert.ok(Math.abs(q.y-ringCenter.y-zoom*(r.y-ringCenter.y))<1e-8);
   }
-  assert.ok(eye.matrixWorld.equals(cameraWorld)&&eye.projectionMatrix.equals(lens),'Product interaction changed the stage camera');
-  assert.ok(rim.every((p,i)=>p.clone().project(eye).equals(pixels[i])),'Ring moved during a product interaction');
+  for(const [i,angle] of [-2.4,-.01,0,.8,2.7].entries()){
+   model.quaternion.setFromEuler(new Euler(angle*.5,angle,-angle*.3));
+   const offset=anchor.clone().applyQuaternion(model.quaternion);
+   placeProduct(model,eye,offset,depth,x,y,focus);
+   const world=model.localToWorld(anchor.clone()),screen=world.clone().project(eye);
+   if(i===0)pivot.copy(world);
+   assert.ok(world.distanceTo(pivot)<1e-8,'Local pivot translated during rotation');
+   assert.ok(Math.abs(screen.x-x)<1e-8&&Math.abs(screen.y-y)<1e-8,'Section pivot moved on screen');
+   assert.ok(Math.abs(world.applyMatrix4(eye.matrixWorldInverse).z+depth)<1e-8,'Section dolly during drag');
+   assert.ok(eye.matrixWorld.equals(cameraWorld)&&eye.projectionMatrix.equals(lens),'Drag moved the stage');
+  }
  }
 }
-part.geometry.dispose();part.material.dispose();
-console.log('PASS — fixed stage, pivot rotation, anchored zoom and framing across five aspect ratios');
+console.log('PASS — centred FOV zoom, rigid stage mount and pinned chapter pivots across six aspect ratios');
 const state=createState();
 state.view='clip';state.zoom=2.15;state.focus=[.042,.016,.005];state.orbit=12;
 rotateProduct(state,.83,-.47);
