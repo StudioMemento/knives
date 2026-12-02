@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RAIL} from './choreography.ts';
 
 // Both attachments are written by the physical material, including its final tangent-space normal.
 export const gBufferHeader=`
@@ -9,12 +10,20 @@ vec2 packSurfaceNormal(vec3 n) {
  return p*.5+.5;
 }`;
 
+const vertex='varying vec2 uvScreen;void main(){uvScreen=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const opticalDepth=`
+float viewZ(float depth){return .05*80./max(.0001,80.-depth*(80.-.05));}
+float defocus(float z,float focus){return smoothstep(.13,.62,abs(1.-focus/max(.05,z)));}
+`;
 const fragment=`
 varying vec2 uvScreen;
-uniform sampler2D beauty, geometry, sceneDepth;
-uniform mat4 lens, inverseLens;
-uniform vec2 pixel;
+uniform sampler2D beauty, geometry, sceneDepth, ground, groundDepth, blurred, fogMap;
+uniform mat4 lens, inverseLens, cameraWorld;
+uniform vec2 pixel,fogPixel;
+uniform vec3 fogTint,ringCenter;
+uniform float ringRadius,ringPower,clockTime,focusDepth,edgeAA;
 uniform float aoRadius,aoAmount,aoBias,ssrAmount,sharpness;
+${opticalDepth}
 vec3 positionAt(vec2 uv,float depth) {
  vec4 p=inverseLens*vec4(uv*2.-1.,depth*2.-1.,1.);
  return p.xyz/p.w;
@@ -58,6 +67,9 @@ vec4 reflection(vec3 p,vec3 n,float rough) {
     uv=projectAt(origin+direction*hi);
     vec3 other=unpackN(texture2D(geometry,uv).rg);
     float valid=smoothstep(.03,.46,-dot(other,direction))*smoothstep(.030,.115,hi);
+    float mismatch=abs(positionAt(uv,texture2D(sceneDepth,uv).r).z-(origin+direction*hi).z);
+    valid*=1.-smoothstep(.002+hi*.008,.018+hi*.062,mismatch);
+    valid*=smoothstep(.72,.99,texture2D(beauty,uv).a);
     valid*=smoothstep(.012,.065,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)))*(1.-smoothstep(.8,2.4,hi));
     vec2 spread=(.4+rough*3.)*pixel;vec4 hit=texture2D(beauty,uv)*.5+
      .25*(texture2D(beauty,uv+spread)+texture2D(beauty,uv-spread));
@@ -68,13 +80,52 @@ vec4 reflection(vec3 p,vec3 n,float rough) {
  }
  return vec4(0.);
 }
+float visibleDepth(vec2 uv) {
+ float floorZ=viewZ(texture2D(groundDepth,uv).r),productZ=viewZ(texture2D(sceneDepth,uv).r);
+ return mix(floorZ,min(productZ,floorZ),texture2D(beauty,uv).a);
+}
+vec4 readFog(float z){
+ vec2 cell=uvScreen/fogPixel-.5, f=fract(cell), base=(floor(cell)+.5)*fogPixel;
+ vec4 result=vec4(0.);float sum=0.;
+ for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+  vec2 stepUV=vec2(x,y),uv=base+stepUV*fogPixel;
+  vec2 w=mix(1.-f,f,stepUV);
+  float dz=abs(visibleDepth(uv)-z)/max(1.,z);
+  float weight=w.x*w.y/(1.+dz*dz*1100.);
+  result+=texture2D(fogMap,uv)*weight;sum+=weight;
+ }
+ return result/max(.00001,sum);
+}
+
+float contrast(vec4 c){return dot(c.rgb,vec3(.25,.55,.20))+.40*c.a;}
+vec4 sourceAA(vec2 uv) {
+ vec4 c=texture2D(beauty,uv);
+ vec4 l=texture2D(beauty,uv-vec2(pixel.x,0.)),r=texture2D(beauty,uv+vec2(pixel.x,0.));
+ vec4 b=texture2D(beauty,uv-vec2(0.,pixel.y)),t=texture2D(beauty,uv+vec2(0.,pixel.y));
+ vec2 grad=vec2(contrast(r)-contrast(l),contrast(t)-contrast(b));
+ float edge=length(grad);
+ if(edge<.10)return c;
+ vec2 dir=vec2(-grad.y,grad.x)/max(.001,max(abs(grad.x),abs(grad.y)))*pixel*.64;
+ vec4 along=.5*(texture2D(beauty,uv-dir)+texture2D(beauty,uv+dir));
+ return mix(c,along,edgeAA*smoothstep(.10,.55,edge));
+}
 void main() {
- vec4 src=texture2D(beauty,uvScreen);
- if(src.a<.004)discard;
+ vec4 src=sourceAA(uvScreen);
  vec4 props=texture2D(geometry,uvScreen);
  float d=texture2D(sceneDepth,uvScreen).r;
- vec3 rgb=src.rgb/max(src.a,.03);
- if(src.a>.96&&d<.999985){
+ if(d>.99998&&src.a>.003&&src.a<.999){
+  d=min(min(texture2D(sceneDepth,uvScreen+vec2(pixel.x,0.)).r,texture2D(sceneDepth,uvScreen-vec2(pixel.x,0.)).r),
+        min(texture2D(sceneDepth,uvScreen+vec2(0.,pixel.y)).r,texture2D(sceneDepth,uvScreen-vec2(0.,pixel.y)).r));
+ }
+ float floorD=texture2D(groundDepth,uvScreen).r;
+ float z=viewZ(d),floorZ=viewZ(floorD);
+ float visible=1.-smoothstep(.006,.036,z-floorZ);
+ // The coverage resolve can contain both the floor and a silhouette sample.
+ if(d>=.999996)visible=1.;
+ src*=visible;
+ vec3 rgb=src.rgb/max(src.a,.002);
+ float coc=defocus(z,focusDepth);
+ if(src.a>.96&&d<.999985&&coc<.55){
   vec3 p=positionAt(uvScreen,d),n=unpackN(props.rg);
   vec3 sum=vec3(0.);float weights=0.;
   for(int k=0;k<4;k++){
@@ -93,37 +144,146 @@ void main() {
   }
   rgb*=ao;
  }
- gl_FragColor=vec4(max(rgb,vec3(0.)),src.a);
+ vec4 plane=texture2D(ground,uvScreen);
+ vec4 soft=texture2D(blurred,uvScreen);
+ vec4 sharp=vec4(rgb,1.)*src.a*(1.-coc);
+ vec4 product=sharp+(1.-sharp.a)*soft;
+ vec4 result=product+(1.-product.a)*plane;
+ float endZ=mix(floorZ,min(floorZ,z),src.a);
+ vec4 fog=readFog(endZ);
+ result=vec4(fog.rgb+(1.-fog.a)*result.rgb,fog.a+(1.-fog.a)*result.a);
+ gl_FragColor=vec4(max(result.rgb/max(result.a,.0001),vec3(0.)),clamp(result.a,0.,1.));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor.rgb+=dither/255.;
+ gl_FragColor.rgb=(gl_FragColor.rgb+dither/255.)*gl_FragColor.a;
 }
 `;
+
 export function createProductPost(renderer:THREE.WebGLRenderer){
+ const gl=renderer.getContext() as WebGL2RenderingContext;
+ let lastSource='',lastTime=-1;
+ const lastView=new THREE.Matrix4(),lastLens=new THREE.Matrix4();
  const hdr=renderer.extensions.has('EXT_color_buffer_float');
- const buffer=new THREE.WebGLRenderTarget(1,1,{count:2,type:hdr?THREE.HalfFloatType:THREE.UnsignedByteType,
-  minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true,stencilBuffer:false,
-  samples:Math.min(4,renderer.capabilities.maxSamples)});
- buffer.textures[0].name='Linear product radiance';
- buffer.textures[1].name='View normal, perceptual roughness and metallic';
+ const type=hdr?THREE.HalfFloatType:THREE.UnsignedByteType;
+ const formats=[gl.RGBA8,gl.DEPTH_COMPONENT24,...(hdr?[gl.RGBA16F]:[])];
+ const samples=formats.map(f=>Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,f,gl.SAMPLES) as Int32Array));
+ const supported=[4,2].filter(n=>samples.every(list=>list.includes(n)));
+ const frame=(depth:boolean,count=1)=>new THREE.WebGLRenderTarget(1,1,{count,type,depthBuffer:depth,
+  stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+ const buffer=frame(true,2),stage=frame(true),soft=frame(false),ping=frame(false),fogBuffer=frame(false);
+ fogBuffer.texture.minFilter=THREE.NearestFilter;fogBuffer.texture.magFilter=THREE.NearestFilter;
  buffer.textures[1].type=THREE.UnsignedByteType;
  buffer.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+ stage.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
  const uniforms={beauty:{value:buffer.textures[0]},geometry:{value:buffer.textures[1]},sceneDepth:{value:buffer.depthTexture},
-  lens:{value:new THREE.Matrix4()},inverseLens:{value:new THREE.Matrix4()},pixel:{value:new THREE.Vector2()},
-  aoRadius:{value:.13},aoAmount:{value:.5},aoBias:{value:.026},ssrAmount:{value:1},sharpness:{value:.36}};
- const mat=new THREE.ShaderMaterial({uniforms,fragmentShader:fragment,
-  vertexShader:'varying vec2 uvScreen;void main(){uvScreen=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  depthTest:false,depthWrite:false,transparent:true});
+  fogMap:{value:fogBuffer.texture},fogPixel:{value:new THREE.Vector2()},ground:{value:stage.texture},groundDepth:{value:stage.depthTexture},blurred:{value:soft.texture},
+  lens:{value:new THREE.Matrix4()},inverseLens:{value:new THREE.Matrix4()},cameraWorld:{value:new THREE.Matrix4()},
+  pixel:{value:new THREE.Vector2()},focusDepth:{value:5},edgeAA:{value:.55},
+  fogTint:{value:new THREE.Color()},ringCenter:{value:new THREE.Vector3(0,RAIL.floorY,RAIL.centerZ)},ringRadius:{value:RAIL.radius},
+  ringPower:{value:1},clockTime:{value:0},aoRadius:{value:.10},aoAmount:{value:.36},aoBias:{value:.032},ssrAmount:{value:.50},sharpness:{value:.045}};
+ const mat=new THREE.ShaderMaterial({uniforms,fragmentShader:fragment,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
+ const fogPass=new THREE.ShaderMaterial({uniforms,vertexShader:vertex,depthTest:false,depthWrite:false,blending:THREE.NoBlending,
+  fragmentShader:`varying vec2 uvScreen;uniform sampler2D beauty,sceneDepth,groundDepth;
+   uniform mat4 inverseLens,cameraWorld;uniform vec3 fogTint,ringCenter;uniform float ringRadius,ringPower,clockTime;
+   ${opticalDepth}
+   vec3 positionAt(vec2 uv,float depth){vec4 p=inverseLens*vec4(uv*2.-1.,depth*2.-1.,1.);return p.xyz/p.w;}
+// Integrate extinction and in-scattering only along the visible part of each ray.
+vec4 atmosphere(float endZ){
+ vec3 viewRay=normalize(positionAt(uvScreen,.5));
+ vec3 origin=cameraWorld[3].xyz-ringCenter;
+ vec3 ray=mat3(cameraWorld)*viewRay;
+ float endDistance=min(36.,endZ/max(.05,-viewRay.z));
+ float dy=abs(ray.y)<.0001?(ray.y<0.?-.0001:.0001):ray.y;
+ vec2 slab=(vec2(.012,2.)-origin.y)/dy;
+ float start=max(0.,min(slab.x,slab.y)), stop=min(endDistance,max(slab.x,slab.y));
+ // Clip to the lighted cylinder as well as the height slab before marching.
+ float aa=dot(ray.xz,ray.xz),bb=dot(origin.xz,ray.xz);
+ float cc=dot(origin.xz,origin.xz)-(ringRadius+4.5)*(ringRadius+4.5);
+ float disc=bb*bb-aa*cc;
+ if(disc<0.||(aa<.00001&&cc>0.))return vec4(0.);
+ if(aa>.00001){float root=sqrt(max(disc,0.));start=max(start,(-bb-root)/aa);stop=min(stop,(-bb+root)/aa);}
+ float stepLength=max(0.,stop-start)/28.;
+ if(stepLength<.0001)return vec4(0.);
+ vec3 scatter=vec3(0.);float transmittance=1.;
+ for(int i=0;i<28;i++){
+  vec3 p=origin+ray*(start+(float(i)+.5)*stepLength);
+  float radial=length(p.xz), shell=radial-ringRadius;
+  float enclosure=exp(-.022*radial*radial);
+  float wisp=.72+.18*sin(p.x*1.12+p.z*.73+clockTime*.085)
+                   +.10*sin(p.z*2.15-p.x*.76+p.y*2.4-clockTime*.061);
+  float medium=enclosure*exp(-p.y*1.95)*wisp;
+  float strip=exp(-1.6*shell*shell-1.6*p.y*p.y);
+  float absorb=1.-exp(-stepLength*medium*(.025+.095*strip));
+  vec3 light=vec3(.029,.034,.044)+fogTint*ringPower*(.052+.41*strip);
+  scatter+=transmittance*absorb*light;transmittance*=1.-absorb;
+ }
+ return vec4(scatter,1.-transmittance);
+}
+
+   void main(){
+    float groundZ=viewZ(texture2D(groundDepth,uvScreen).r),z=viewZ(texture2D(sceneDepth,uvScreen).r);
+    gl_FragColor=atmosphere(mix(groundZ,min(groundZ,z),texture2D(beauty,uvScreen).a));
+   }`});
+ const split=new THREE.ShaderMaterial({uniforms:{...uniforms,foot:{value:new THREE.Vector2()}},vertexShader:vertex,
+  fragmentShader:`varying vec2 uvScreen;uniform sampler2D beauty,sceneDepth,groundDepth;uniform vec2 foot;uniform float focusDepth;
+   ${opticalDepth}
+   void main(){vec4 total=vec4(0.);
+    for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+     vec2 uv=uvScreen+(vec2(x,y)-.5)*foot;vec4 c=texture2D(beauty,uv);
+     float z=viewZ(texture2D(sceneDepth,uv).r),floorZ=viewZ(texture2D(groundDepth,uv).r);
+     float w=defocus(z,focusDepth)*(1.-smoothstep(.006,.036,z-floorZ));
+     total+=vec4(c.rgb*.65,c.a)*w;
+    }
+    gl_FragColor=total*.25;}`,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
+ const blur=new THREE.ShaderMaterial({uniforms:{inputMap:{value:soft.texture},stride:{value:new THREE.Vector2()}},vertexShader:vertex,
+  fragmentShader:`varying vec2 uvScreen;uniform sampler2D inputMap;uniform vec2 stride;
+   void main(){gl_FragColor=.227027*texture2D(inputMap,uvScreen)+.316216*(texture2D(inputMap,uvScreen+stride*1.384615)+texture2D(inputMap,uvScreen-stride*1.384615))+.070270*(texture2D(inputMap,uvScreen+stride*3.230769)+texture2D(inputMap,uvScreen-stride*3.230769));}`,
+  depthTest:false,depthWrite:false,blending:THREE.NoBlending});
  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);quad.frustumCulled=false;
  const scene2d=new THREE.Scene();scene2d.add(quad);const camera2d=new THREE.Camera();
+ function draw(material:THREE.ShaderMaterial,target:THREE.WebGLRenderTarget|null){
+  quad.material=material;renderer.setRenderTarget(target);renderer.render(scene2d,camera2d);
+ }
  return {
-  resize(w:number,h:number){buffer.setSize(w,h);uniforms.pixel.value.set(1/w,1/h);},
-  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera){
-   uniforms.lens.value.copy(camera.projectionMatrix);uniforms.inverseLens.value.copy(camera.projectionMatrixInverse);
-   renderer.setRenderTarget(buffer);renderer.clear(true,true,false);renderer.render(scene,camera);
-   renderer.setRenderTarget(null);renderer.render(scene2d,camera2d);
+  resize(w:number,h:number){
+   lastSource='';lastTime=-1;
+   buffer.samples=supported.find(n=>n<=(w*h>2600000?2:4))??0;
+   buffer.setSize(w,h);stage.setSize(w,h);
+   const fw=Math.max(1,Math.ceil(w*.40)),fh=Math.max(1,Math.ceil(h*.40));
+   fogBuffer.setSize(fw,fh);uniforms.fogPixel.value.set(1/fw,1/fh);
+   const sw=Math.max(1,Math.ceil(w/3)),sh=Math.max(1,Math.ceil(h/3));
+   soft.setSize(sw,sh);ping.setSize(sw,sh);
+   split.uniforms.foot.value.set(1/sw,1/sh);uniforms.pixel.value.set(1/w,1/h);uniforms.edgeAA.value=buffer.samples?.48:.91;
   },
-  dispose(){buffer.dispose();buffer.depthTexture?.dispose();mat.dispose();quad.geometry.dispose();},
+  render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,focus:number,tint:THREE.Color,power:number,time:number,products:number,reflections:number,revision:string){
+   const changed=revision!==lastSource||!camera.matrixWorld.equals(lastView)||!camera.projectionMatrix.equals(lastLens);
+   // The rails and poses are stationary between inputs. Reuse their resolved
+   // color/depth for atmospheric drift, and retain the whole frame in reduced motion.
+   const fogTime=Math.floor(time*24)/24;
+   if(!changed&&fogTime===lastTime)return;
+   const mask=camera.layers.mask;
+   uniforms.lens.value.copy(camera.projectionMatrix);uniforms.inverseLens.value.copy(camera.projectionMatrixInverse);
+   uniforms.cameraWorld.value.copy(camera.matrixWorld);uniforms.focusDepth.value=focus;
+   uniforms.fogTint.value.copy(tint);uniforms.ringPower.value=power;uniforms.clockTime.value=fogTime;
+   try{
+    if(changed){
+     renderer.shadowMap.needsUpdate=true;
+     camera.layers.set(products);renderer.setRenderTarget(buffer);renderer.clear(true,true,false);renderer.render(scene,camera);
+     camera.layers.set(0);camera.layers.enable(reflections);
+     renderer.setRenderTarget(stage);renderer.clear(true,true,false);renderer.render(scene,camera);
+     draw(split,soft);
+     blur.uniforms.inputMap.value=soft.texture;blur.uniforms.stride.value.set(1.6/soft.width,0);draw(blur,ping);
+     blur.uniforms.inputMap.value=ping.texture;blur.uniforms.stride.value.set(0,1.6/soft.height);draw(blur,soft);
+     lastSource=revision;lastView.copy(camera.matrixWorld);lastLens.copy(camera.projectionMatrix);
+    }
+    lastTime=fogTime;
+    draw(fogPass,fogBuffer);draw(mat,null);
+   }finally{camera.layers.mask=mask;renderer.setRenderTarget(null);}
+  },
+  dispose(){
+   for(const target of [stage,buffer,soft,ping,fogBuffer]){target.depthTexture?.dispose();target.dispose();}
+   mat.dispose();split.dispose();blur.dispose();fogPass.dispose();quad.geometry.dispose();
+  },
  };
 }

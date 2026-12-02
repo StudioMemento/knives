@@ -6,7 +6,7 @@ import {RAIL} from './choreography.ts';
 export function contactMaterial(projectionPixels: {value:number}) {
  const material = new MeshBasicMaterial({
   color:'#adadad', transparent:true, opacity:.28, side:DoubleSide, forceSinglePass:true,
-  depthTest:true, depthWrite:true,
+  depthTest:true, depthWrite:false,
  });
  material.onBeforeCompile = shader => {
   shader.uniforms.uFloorY = {value:RAIL.floorY};
@@ -17,8 +17,7 @@ export function contactMaterial(projectionPixels: {value:number}) {
   shader.fragmentShader = 'varying float vMirrorY; uniform float uFloorY, uProjectionPixels;\n' + shader.fragmentShader.replace(
    '#include <opaque_fragment>', `
     float below = uFloorY - vMirrorY;
-    // With a locked camera looking along -Z, this is the separation of the real
-    // and mirrored points in CSS pixels, independent of DPR and render-target size.
+    // Limit the contact footprint using view-space depth and the shared projection.
     float separation = below * uProjectionPixels * gl_FragCoord.w;
     if (separation < 0. || separation > 18.) discard;
     diffuseColor.a *= 1. - smoothstep(2., 18., separation);

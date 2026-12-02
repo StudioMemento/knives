@@ -39,8 +39,15 @@ function prepare(meta:ModelMeta,chapter:number){
 
 /** Fit the convex silhouette to four perspective planes. Translation centers the
  * actual projected outline, including off-center pivots and the far end of the clip. */
-function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,portrait:boolean,rect:ScreenRect):Frame{
- const {positions,focus,pitch,yaw}=prepare(meta,chapter);
+function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,portrait:boolean,rect:ScreenRect,fixedRotation?:Quaternion):Frame{
+ const prepared=prepare(meta,chapter);
+ const {focus,pitch,yaw}=prepared;
+ let positions=prepared.positions;
+ if(fixedRotation){
+  const turn=fixedRotation.clone().multiply(presentation(pitch,yaw,0).invert()),point=new Vector3();
+  positions=positions.slice();
+  for(let i=0;i<positions.length;i+=3)point.fromArray(positions,i).applyQuaternion(turn).toArray(positions,i);
+ }
  const left=(rect[0]-.5)*width,right=(rect[2]-.5)*width,top=(.5-rect[1])*height,bottom=(.5-rect[3])*height;
  function measure(roll:number){
   let xLow=Infinity,xHigh=-Infinity,yLow=Infinity,yHigh=-Infinity;
@@ -54,11 +61,11 @@ function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,por
  }
  // A flatter widescreen shot and steeper portrait shot use both dimensions.
  let lo=.025,hi=1.54;
- for(let i=0;i<9;i++){
+ for(let i=0;!fixedRotation&&i<9;i++){
   const mid=(lo+hi)/2,fit=measure(mid);
   if(fit.sx<fit.sy)lo=mid;else hi=mid;
  }
- let roll=chapter===4&&!portrait?0:(lo+hi)/2;
+ let roll=fixedRotation||chapter===4&&!portrait?0:(lo+hi)/2;
  let fit=measure(roll);
  // A folded outline can lean relative to its own long axis. Some need a few
  // degrees beyond horizontal or vertical to occupy both sides of the frame.
@@ -71,11 +78,11 @@ function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,por
  }
  const scale=Math.min(fit.sx,fit.sy);
  const x=(left+right-scale*(fit.xLow+fit.xHigh))/2,y=(bottom+top-scale*(fit.yLow+fit.yHigh))/2;
- return {position:new Vector3(x,y,0),rotation:presentation(pitch,yaw,roll),scale,focus,closed:chapter===2||chapter===3?1:0};
+ return {position:new Vector3(x,y,0),rotation:fixedRotation??presentation(pitch,yaw,roll),scale,focus,closed:chapter===2||chapter===3?1:0};
 }
 
-export function stageFrame(meta:ModelMeta,width:number,height:number,portrait:boolean,rect=productArea(width/height)){
- return fittedShot(meta,0,width,height,portrait,rect);
+export function stageFrame(meta:ModelMeta,width:number,height:number,portrait:boolean,rect=productArea(width/height),fixedRotation?:Quaternion){
+ return fittedShot(meta,0,width,height,portrait,rect,fixedRotation);
 }
 export function chapterFrame(chapter:number,meta:ModelMeta,hero:Frame,width:number,height:number,portrait:boolean,rect=productArea(width/height)){
  return chapter===0||chapter===5?hero:fittedShot(meta,chapter,width,height,portrait,rect);

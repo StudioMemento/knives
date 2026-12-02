@@ -2,14 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {MeshoptEncoder, MeshoptSimplifier} from 'meshoptimizer';
 import {parseGlb, decodeViews, accessor, components, packGlb, sha256} from '../v48/glb.mjs';
+import {shadeSurfaces} from '../v74/normals.mjs';
 import {clean, compact, stageGeometry} from './simplify.mjs';
 
+const version = process.argv.includes('--shading-v74') ? 74 : 73;
 const sourceDir = path.resolve(import.meta.dirname, '../../../public/models/v72');
-const outDir = path.join(path.dirname(sourceDir), 'v73');
+const outDir = path.join(path.dirname(sourceDir), 'v'+version);
 const source = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json')));
 const extension = 'EXT_meshopt_compression';
 const roles = ['POSITION', 'NORMAL', 'TEXCOORD_0', 'TANGENT'];
-const template = j => ({asset: {...j.asset, generator: 'Memento V73 web export'}, materials: j.materials, meshes: [], nodes: [], scenes: [{nodes: []}], scene: 0});
+const template = j => ({asset: {...j.asset, generator: 'Memento V'+version+' web export'}, materials: j.materials, meshes: [], nodes: [], scenes: [{nodes: []}], scene: 0});
 function writer(doc) {
   doc.bufferViews = []; doc.accessors = [];
   const chunks = [], cache = new Map();
@@ -121,7 +123,10 @@ for (const meta of source.models) {
     const n = j.nodes.find(n => n.mesh === id), p = m.primitives[0];
     if (!n || m.primitives.length !== 1 || (p.mode ?? 4) !== 4 || p.targets || n.skin !== undefined || !roles.every(key => key in p.attributes)) throw Error('Unsupported source mesh '+id);
     const data = Object.fromEntries(roles.map(key => [key, accessor(j, views, p.attributes[key])]));
-    const indices = accessor(j, views, p.indices), part = clean(data, indices);
+    const indices = accessor(j, views, p.indices), role = n.extras.materialRole;
+    const repair = version === 74 && (role === 'blade' || role === 'handle' || /__(?:liner_[LR]|clip|clip_front|clip_edge|clip_back|tail_loop)__/.test(n.name));
+    const shaded = repair ? shadeSurfaces(data, indices, role) : {data, indices};
+    const part = clean(shaded.data, shaded.indices);
     const stage = stageGeometry(part, meta.bounds.size[0] * .00045, n.extras.materialRole, n.name);
     const stored = base.mesh(part.data, stage.indices, p.material);
     if (stage.indices !== part.indices) detail.doc.extras.refinements.push(appendRefinement(detail,n.name,part,stored));
@@ -134,11 +139,11 @@ for (const meta of source.models) {
   const stem = meta.id.toLowerCase(), filename = stem+'.glb', detailFilename = stem+'-detail.glb';
   const output = base.finish(); fs.writeFileSync(path.join(outDir,filename), output);
   const sum = key => parts.reduce((total,row) => total+row[key],0);
-  const model = {...meta, url:'/models/v73/'+filename, triangles:sum('stageTriangles'), outputBytes:output.length,
+  const model = {...meta, url:'/models/v'+version+'/'+filename, triangles:sum('stageTriangles'), outputBytes:output.length,
     inspectionTriangles:sum('detailTriangles')};
   if (detail.doc.extras.refinements.length) {
     const patch = detail.finish(); fs.writeFileSync(path.join(outDir,detailFilename), patch);
-    model.detail = {url:'/models/v73/'+detailFilename, meshCount:detail.doc.extras.refinements.length, outputBytes:patch.length};
+    model.detail = {url:'/models/v'+version+'/'+detailFilename, meshCount:detail.doc.extras.refinements.length, outputBytes:patch.length};
   }
   models.push(model);
   audit.push({id:meta.id, sourceBytes:input.bytes.length, stageBytes:output.length, refinementBytes:model.detail?.outputBytes ?? 0,
@@ -146,5 +151,5 @@ for (const meta of source.models) {
     removedVertices:sum('unusedOrWeldedVertices'), maxSampledErrorAt1024px:Math.max(...parts.map(p=>p.maxSampledErrorAt1024px)), parts});
   console.log(meta.id, model.triangles, 'triangles,', output.length, 'stage bytes,', model.detail?.meshCount ?? 0, 'refined parts');
 }
-fs.writeFileSync(path.join(outDir,'manifest.json'), JSON.stringify({version:73, models},null,2)+'\n');
-fs.writeFileSync(path.join(import.meta.dirname,'mesh-audit.json'), JSON.stringify(audit,null,2)+'\n');
+fs.writeFileSync(path.join(outDir,'manifest.json'), JSON.stringify({version, models},null,2)+'\n');
+fs.writeFileSync(path.join(import.meta.dirname,'../v'+version,'mesh-audit.json'), JSON.stringify(audit,null,2)+'\n');

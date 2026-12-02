@@ -99,6 +99,7 @@ export class MaterialBinding {
  private generation=0;
  private lift={value:0};
  private scattering={value:0};
+ private studioFill={value:1};
  private useFilmSubstrate={value:1};
 
  private readonly detail={
@@ -115,6 +116,7 @@ export class MaterialBinding {
    name:knife+'_'+role.toUpperCase(),color:0xffffff,roughness:1,metalness:1,
    envMapIntensity:1.16,side:THREE.DoubleSide,transparent:false,depthWrite:true,forceSinglePass:true,
   });
+  this.material.normalScale.setScalar(role==='blade'?.70:role==='metals'?.78:.86);
   this.material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,this.detail);
    shader.vertexShader='attribute vec3 stock; varying vec3 vStock;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vStock=stock;');
@@ -122,6 +124,11 @@ export class MaterialBinding {
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     #include <opaque_fragment>
     surfaceData=vec4(packSurfaceNormal(normal),clamp(roughnessFactor,0.,1.),clamp(metalnessFactor,0.,1.));`);
+   shader.uniforms.studioFill=this.studioFill;
+   shader.fragmentShader='uniform float studioFill;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+    #include <lights_fragment_end>
+    reflectedLight.indirectSpecular*=studioFill;
+    reflectedLight.indirectDiffuse*=studioFill;`);
    shader.uniforms.pbrLift=this.lift;
    shader.uniforms.pbrScatter=this.scattering;
    shader.uniforms.pbrFilmSubstrate=this.useFilmSubstrate;
@@ -150,6 +157,11 @@ export class MaterialBinding {
    // Reuse the samples to keep the physical shader inside mobile sampler budgets.
    const metallic=THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )','texelRoughness');
    const physical=THREE.ShaderChunk.lights_physical_fragment
+    .replace('material.roughness += geometryRoughness;',`
+     vec3 dxNormal=dFdx(normal),dyNormal=dFdy(normal);
+     float variance=min(.12,.42*(dot(dxNormal,dxNormal)+dot(dyNormal,dyNormal)));
+     material.roughness=sqrt(material.roughness*material.roughness+variance);
+     material.roughness+=geometryRoughness;`)
     .replace('texture2D( clearcoatMap, vClearcoatMapUv ).x','volumeData.r')
     .replace('texture2D( iridescenceMap, vIridescenceMapUv ).r','filmData.r')
     .replace('texture2D( iridescenceThicknessMap, vIridescenceThicknessMapUv ).g','filmData.g');
@@ -202,10 +214,11 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> 'memento-pbr-72';
+  this.material.customProgramCacheKey=()=> 'memento-pbr-74';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
  }
+ setStudioFill(gain:number){this.studioFill.value=gain;}
  forPart(name:string){
   return this.hardware&&!name.toLowerCase().includes('__clip_back__')?this.hardware:this.material;
  }

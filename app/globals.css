@@ -76,7 +76,7 @@ h1,h2,h3,p{margin:0}
 .product-heading {z-index:-1;color:var(--ring-ink)}
 .product-info {
  --floor-clearance:clamp(7px,1.3dvh,18px);
- z-index:-1;container:product / size;display:grid;grid-template-columns:minmax(0,1fr);
+ z-index:4;container:product / size;display:grid;grid-template-columns:minmax(0,1fr);
  grid-template-rows:calc(var(--title-size) * .89) minmax(0,1fr);row-gap:var(--readout-gap);
  bottom:calc(100% - var(--floor-top,calc(var(--ring-line) - 16.7dvh)) + var(--floor-clearance));
 }
@@ -90,10 +90,10 @@ h1,h2,h3,p{margin:0}
 .price > span {position:relative;top:var(--figures-offset,0px)}
 /* Both layers sample the same vertical gradient across the full name/price span. */
 @supports (background-clip:text) or (-webkit-background-clip:text) {
- .atmospheric-title,.price {background-image:linear-gradient(to top,var(--ring-light),var(--ring-ink) 44%,var(--ring-pale) 80%,var(--white));
+ .atmospheric-title,.price > span {background-image:linear-gradient(to top,var(--ring-light),var(--ring-ink) 44%,var(--ring-pale) 80%,var(--white));
   background-size:100% calc(var(--title-size) * 1.36 + var(--readout-gap));background-repeat:no-repeat;
   -webkit-background-clip:text;background-clip:text;color:transparent}
- .price {background-position:right bottom}
+ .price > span {background-position:right bottom}
 }
 .configuration {
  --summary-chip:clamp(14px,1.15vw,18px);--summary-gap:clamp(6px,.65vw,10px);
@@ -183,8 +183,8 @@ h1,h2,h3,p{margin:0}
 .technical-hud button[aria-pressed=true] svg {color:var(--ring-light)}
 .technical-hud button:not([aria-pressed=true]):focus-visible svg {color:var(--ring-ink)}
 .ring-anchor {position:absolute;top:var(--ring-line);width:1px;height:1px;pointer-events:none;visibility:hidden}
-.knife-nav {display:grid;grid-template-columns:repeat(4,var(--nav-hit));justify-content:space-between;align-items:center}
-.knife-nav button {position:relative;width:var(--nav-hit);height:var(--action-height);background:transparent;color:var(--ring-ink)}
+.knife-nav {display:grid;grid-template-columns:repeat(5,minmax(0,var(--nav-hit)));justify-content:space-between;align-items:center}
+.knife-nav button {position:relative;width:100%;height:var(--action-height);background:transparent;color:var(--ring-ink)}
 .knife-nav .knife-step {color:var(--ring-light)}
 .pose-action svg {width:30px;height:30px}
 .pose-action .plate {transition:transform .28s cubic-bezier(.22,.75,.2,1)}
@@ -276,7 +276,7 @@ h1,h2,h3,p{margin:0}
  .configuration dd > span:last-child {min-height:2lh}
 }
 @media(forced-colors:active) {
- .atmospheric-title,.price {background:none;color:CanvasText}
+ .atmospheric-title,.price,.price > span {background:none;color:CanvasText}
  .control-dock button:focus-visible::after,.knife-nav button:focus-visible::after {background:Highlight;forced-color-adjust:none}
  .chapter-button[aria-current=step],.chapter-button:focus-visible {color:Highlight}
  .chapter-button {color:ButtonText}
@@ -291,12 +291,15 @@ h1,h2,h3,p{margin:0}
 .sample.photo-sample {background-size:cover;background-position:center}
 
 /* Panels, product actions and chapter navigation share one safe-area rail. */
-.control-dock {row-gap:clamp(1px,.55dvh,6px)}
+.control-dock {--action-nav-gap:clamp(17px,3.8dvh,42px);row-gap:clamp(4px,.75dvh,8px)}
+.knife-nav {margin-bottom:var(--action-nav-gap)}
+.shuffle-action svg {width:27px;height:27px}
 .experience[data-section="stage"] .dock-tools {display:none}
 .experience {--foot:max(clamp(8px,2.1dvh,22px),calc(env(safe-area-inset-bottom) + 5px));
- --ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--panel-height) - var(--action-height) - 18px))}
-.experience[data-section="stage"] {--ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--action-height) - 18px))}
+ --ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--panel-height) - var(--action-height) - var(--action-nav-gap,clamp(17px,3.8dvh,42px)) - 18px))}
+.experience[data-section="stage"] {--ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--action-height) - var(--action-nav-gap,clamp(17px,3.8dvh,42px)) - 18px))}
 @media (max-height:500px) and (orientation:landscape) {
+ .control-dock {--action-nav-gap:clamp(10px,2.6dvh,15px)}
  .experience {--nav-height:30px;--action-height:28px;--row-height:23px;--label-height:12px;--swatch-limit:20px;--foot:max(3px,env(safe-area-inset-bottom))}
 }
 

@@ -1,4 +1,4 @@
-# Memento Knives V73
+# Memento Knives V74
 
 La radice dell’archivio è il progetto Next.js. Per Vercel usa il preset Next.js con Node 24. La build genera un sito statico in `out/`.
 
@@ -12,11 +12,13 @@ npm run build
 
 Hyper, Vertex, Edge, Tris e Quad hanno ciascuno tre sezioni con sei finiture e sei colori. Ogni zona consente 36 abbinamenti. Feather Damascus occupa lo slot S06 di Hyper Blade. Una configurazione V71 salvata con il damasco S07 viene letta come S06.
 
-Dal basso verso l’alto si trovano la navbar, i quattro comandi per modello e posa e il pannello della sezione. In Inspect compaiono le sei camere e i sei set luce. Il puntatore, i tasti freccia e i gesti sul modello permettono di navigare, ruotare e modificare lo zoom. Il pannello rispetta la safe area del dispositivo.
+Sopra la navbar, la fila di azioni contiene modello precedente, lama, esploso, Sparkle e modello successivo. Sparkle estrae sei scelte di catalogo per il modello attivo, un preset luce e un angolo di camera. Il prezzo e il riepilogo seguono la configurazione. In Inspect compaiono le sei camere e i sei set luce. Il puntatore, i tasti freccia e i gesti sul modello permettono di navigare, ruotare e modificare lo zoom. Il pannello rispetta la safe area del dispositivo.
 
 ## Asset e rendering
 
-I cinque GLB animati dello Stage sono in `public/models/v73`. I quindici atlanti delle finiture usano le UV0 della V72. Il secondo canale UV è stato rimosso dagli asset web della V73. La microtrama usa la posizione del materiale nella posa aperta e segue ogni componente anche durante la chiusura e l’esploso.
+Le cinque postazioni hanno trasformazioni fisse. La camera percorre il perimetro dello stage e si allarga tra due modelli. Il piano, il ring incassato e gli oggetti condividono la stessa proiezione anche durante lo zoom. La foschia integra la luce lungo il raggio fino alla prima superficie visibile.
+
+I cinque GLB dello Stage sono in `public/models/v74`. Le superfici principali e i bordi dei fori usano normali pesate sulla geometria. Le tangenti conservano l’orientamento delle UV. I quindici atlanti delle finiture usano le UV0 della V72. Il secondo canale UV è stato rimosso dagli asset web della V73. La microtrama usa la posizione del materiale nella posa aperta e segue ogni componente anche durante la chiusura e l’esploso.
 
 `public/pbr/<modello>/<zona>/` contiene le mappe WebP. Il primo piano usa mappe da 1024 px, con NormalGL e ORM da 2048 px per la lama damasco di Hyper. Il primo fotogramma usa mappe da 256 px. Il primo piano passa poi alla qualità piena e i modelli secondari mantengono le mappe leggere fino alla selezione. BaseColor è in sRGB. Normali, roughness, metalness, curvature e ottica sono dati lineari. Le mappe numeriche vengono compresse in WebP lossless dopo una quantizzazione controllata. Il bake di curvature registra la geometria. Le lampade, le ombre, i riflessi e l’occlusione di contatto seguono la scena in tempo reale.
 

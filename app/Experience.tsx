@@ -5,6 +5,7 @@ import {CATALOGUE,CATALOGUE_KEY,SURFACES,catalogueChoices,configurationPrice} fr
 import ParticleReveal from './ParticleReveal';
 import RingCursor from './RingCursor';
 import {nearestChapter} from './lib/navigation';
+import {shuffleConfiguration} from './lib/shuffle';
 import {chooseSlot} from './lib/gestures';
 import {Brand,ChapterIcon,Glyph,MaterialHud,PoseHud,TechnicalHud,ProductReadout} from './Hud';
 import {CHAPTERS,KNIVES,createState,mod,resetView,sectionAt,type Surface,type View} from './lib/state';
@@ -103,10 +104,17 @@ export default function Experience(){
   else s[key]=value;
   s.activity++;refresh();
  };
+ const saveFinishes=()=>{
+  try{localStorage.setItem(CATALOGUE_KEY,JSON.stringify(Object.fromEntries(KNIVES.map((id,i)=>[id,s.configs[i]]))));}catch{}
+ };
  const material=(surface:Surface,key:'color'|'style',value:number)=>{
   s.configs[selected][surface][key]=value;s.activity++;
-  try{localStorage.setItem(CATALOGUE_KEY,JSON.stringify(Object.fromEntries(KNIVES.map((id,i)=>[id,s.configs[i]]))));}catch{}
+  saveFinishes();
   refresh();
+ };
+ const shuffle=()=>{
+  if(Math.abs(s.orbit-Math.round(s.orbit))>.0001)chooseSlot(s,Math.round(s.orbit));
+  shuffleConfiguration(s);saveFinishes();refresh();
  };
  const preset=(v:View)=>{resetView(s);s.view=v;s.activity++;refresh();};
  const selectedConfig=s.configs[selected];
@@ -115,7 +123,7 @@ export default function Experience(){
  const knifeAnchor = s.knifeDestination ?? Math.round(s.orbit);
  const uiReady=ready>0&&artReady;
 
- return <main ref={host} className="experience" data-version="73" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="74" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
@@ -143,6 +151,7 @@ export default function Experience(){
    <button type="button" className="knife-step previous" aria-label="Previous model"
     disabled={!s.ready.includes(mod(knifeAnchor-1))} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
    <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:s} onValue={setRange}/>
+   <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes, lighting and camera" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
    <button type="button" className="knife-step next" aria-label="Next model"
     disabled={!s.ready.includes(mod(knifeAnchor+1))} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
    </div>

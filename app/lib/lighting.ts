@@ -22,9 +22,9 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
   if(cached)return cached.texture;
   const setup:StudioEnvironment = LIGHT_PRESETS[id].environment;
   const studio = new THREE.Scene();
-  studio.background = new THREE.Color(setup.background);
+  studio.background = new THREE.Color(setup.background).lerp(new THREE.Color(.045,.050,.060),id==='studio'?.68:.27);
   const plane = new THREE.PlaneGeometry();
-  const materials:THREE.MeshBasicMaterial[] = [];
+  const materials:THREE.Material[] = [];
   let dome:THREE.SphereGeometry|undefined;
   try {
    if(setup.dome){
@@ -41,8 +41,14 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
     materials.push(surface);studio.add(new THREE.Mesh(dome,surface));
    }
    for(const box of setup.cards) {
-    const material = new THREE.MeshBasicMaterial({
-     color:new THREE.Color(box.color).multiplyScalar(box.output), side:THREE.DoubleSide,
+    const material=new THREE.ShaderMaterial({
+     uniforms:{radiance:{value:new THREE.Color(box.color).multiplyScalar(box.output)}},
+     vertexShader:'varying vec2 panelUV;void main(){panelUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+     fragmentShader:`varying vec2 panelUV;uniform vec3 radiance;void main(){
+      vec2 edge=min(panelUV,1.-panelUV);
+      float silk=smoothstep(0.,.22,edge.x)*smoothstep(0.,.22,edge.y);
+      gl_FragColor=vec4(radiance,silk);
+     }`,transparent:true,depthWrite:false,side:THREE.DoubleSide,
     });
     materials.push(material);
     const card = new THREE.Mesh(plane,material);
@@ -68,39 +74,36 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
 
 /** A physical annular slot, in the same XZ coordinates as the orbiting products. */
 export function createLightStage(frontLayer=3){
- const group=new THREE.Group(),r=RAIL.radius,half=.069,depth=.013;
+ const group=new THREE.Group(),r=RAIL.radius;
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
- const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
-  vertexShader:'varying vec2 ground;void main(){ground=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 ground;void main(){
-   float radius2=dot(ground,ground);
-   float density=.17*exp(-radius2/20.)+.035*exp(-radius2/74.);
-   gl_FragColor=vec4(vec3(.0066,.0070,.0073),density);
-   #include <colorspace_fragment>
-  }`});
- const lip=new THREE.MeshStandardMaterial({color:'#282722',roughness:.57,metalness:.68,envMapIntensity:.28,side:THREE.DoubleSide});
- const emitter=new THREE.MeshBasicMaterial({color:new THREE.Color(STAGE_COLORS.HYPER),side:THREE.DoubleSide,toneMapped:false});
- const halo=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
-  uniforms:{uLight:{value:new THREE.Color(STAGE_COLORS.HYPER)},uRadius:{value:r}},
-  vertexShader:'varying vec2 p; void main(){p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 p; uniform vec3 uLight; uniform float uRadius;
-   void main(){float d=abs(length(p)-uRadius);float a=.35*exp(-d*27.)+.105*exp(-d*5.)+.018*exp(-d*1.4);
-    gl_FragColor=vec4(uLight,a);
-    #include <colorspace_fragment>
-   }`
- });
- function flat(geometry:THREE.BufferGeometry,material:THREE.Material,y:number){
-  const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.position.y=y;group.add(mesh);
- }
- flat(new THREE.CircleGeometry(r-half,192),floor,0);
- flat(new THREE.RingGeometry(r+half,65,192),floor,0);
- for(const radius of [r-half,r+half]){
-  const wall=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,depth,192,1,true),lip);
-  wall.position.y=-depth/2;group.add(wall);
- }
- flat(new THREE.RingGeometry(r-half,r+half,192),lip,-depth);
- flat(new THREE.RingGeometry(r-.047,r+.047,192),emitter,-depth+.002);
- flat(new THREE.RingGeometry(r-1.2,r+1.2,192,3),halo,.002);
+ const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
+ const power={value:1};
+ const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:true,side:THREE.DoubleSide,
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power},
+  vertexShader:'varying vec2 ground;void main(){ground=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power;
+   void main(){
+    float radius=length(ground),d=radius-ringRadius,foot=max(fwidth(d),.0005);
+    float sigma=sqrt(.00021+.52*foot*foot);
+    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma);
+    float spill=exp(-abs(d)*9.)*.083+exp(-abs(d)*2.8)*.031;
+    float enclosure=exp(-radius*radius/170.);
+    float azimuth=atan(ground.x,-ground.y);
+    float pools=exp(-d*d*.95)*pow(max(0.,.5+.5*cos(azimuth*5.)),8.);
+    float groove=1.-smoothstep(.044,.088,abs(d));
+    vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure-.20*pools)*(1.-.6*groove);
+    vec2 wash=(ground-vec2(-3.2,1.4))*vec2(.55,.20);
+    graphite+=vec3(.004,.005,.006)*exp(-dot(wash,wash));
+    float opacity=clamp(.27*enclosure+spill+stripe,.0,1.);
+    vec3 light=graphite+ink*power*(1.75*stripe+spill*.32)/max(.001,opacity);
+    gl_FragColor=vec4(light,opacity);
+   }`});
+ // One continuous cross-section forms the floor, bevels and recessed emitter.
+ // No overlapping annuli compete for depth at grazing angles.
+ const profile=[[0,0],[r-.095,0],[r-.064,-.006],[r-.047,-.019],
+  [r+.047,-.019],[r+.064,-.006],[r+.095,0],[12,0],[48,0]];
+ const ground=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),384),floor);
+ ground.renderOrder=1;group.add(ground);
  const lamps:Array<THREE.PointLight>=[];
  for(let i=0;i<8;i++){
   const a=2*Math.PI*i/8,light=new THREE.PointLight(STAGE_COLORS.HYPER,3.6,10,2);
@@ -121,15 +124,17 @@ export function createLightStage(frontLayer=3){
  const fill=new THREE.HemisphereLight();fill.position.set(0,1,0).sub(group.position);fill.layers.enableAll();
  const rim=new THREE.DirectionalLight();rim.layers.set(frontLayer);
  group.add(spot,spot.target,point,fill,rim,rim.target);
- const aim=new THREE.Vector3(),worldAim=new THREE.Vector3();
+ const aim=new THREE.Vector3(),worldAim=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+ const mounts=new Map<THREE.Object3D,THREE.Vector3>();
  const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();
 
  function setPreset(id:LightPreset) {
   const preset=LIGHT_PRESETS[id];
+  power.value=preset.ringLight;
   const cards=preset.environment.cards;
   keyCard.position.fromArray(cards[0].position);keyCard.color.set(cards[0].color);keyCard.width=cards[0].size[0];keyCard.height=cards[0].size[1];
-  keyCard.intensity=cards[0].output*.74;const edge=cards[cards.length-1];
-  edgeCard.position.fromArray(edge.position);edgeCard.color.set(edge.color);edgeCard.width=edge.size[0];edgeCard.height=edge.size[1];edgeCard.intensity=edge.output*.57;
+  keyCard.intensity=cards[0].output*.40;const edge=cards[cards.length-1];
+  edgeCard.position.fromArray(edge.position);edgeCard.color.set(edge.color);edgeCard.width=edge.size[0];edgeCard.height=edge.size[1];edgeCard.intensity=edge.output*.33;
   spot.position.fromArray(preset.key.position);
   spot.color.set(preset.key.color);spot.intensity=preset.key.power;
   spot.angle=preset.key.angle;spot.penumbra=preset.key.softness;
@@ -141,18 +146,24 @@ export function createLightStage(frontLayer=3){
   fill.color.set(preset.fill.sky);fill.groundColor.set(preset.fill.ground);fill.intensity=preset.fill.intensity;
   rim.position.fromArray(preset.rim.direction);
   rim.color.set(preset.rim.color);rim.intensity=preset.rim.intensity;
+  for(const light of [spot,point,keyCard,edgeCard,rim])mounts.set(light,light.position.clone());
   for(const lamp of lamps)lamp.intensity=3.6*preset.ringLight;
  }
  setPreset('studio');
- return {group,setPreset,shadowReady:()=>Boolean(spot.shadow.map),update(index:number,dt:number,hero?:THREE.Vector3){
+ return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>Boolean(spot.shadow.map),update(index:number,dt:number,hero?:THREE.Vector3,azimuth=0){
   aim.set(hero?.x??0,hero?.y??.35,hero?.z??0).sub(group.position);spot.target.position.copy(aim);
+  if(hero){
+   // The studio heads share a circular gantry. The floor emitter and its lamps are fixed.
+   for(const [light,offset] of mounts)light.position.copy(offset).applyAxisAngle(up,azimuth).add(aim);
+   rim.target.position.copy(aim);group.updateMatrixWorld(true);
+  }
   worldAim.copy(aim).add(group.position);keyCard.lookAt(worldAim);edgeCard.lookAt(worldAim);
   luminous(target.set(STAGE_COLORS[KNIVES[index]]));lightColor.lerp(target,1-Math.exp(-4*dt));
-  emitter.color.copy(lightColor);halo.uniforms.uLight.value.copy(lightColor);
+  ringTint.copy(lightColor);
   lamps.forEach(lamp=>lamp.color.copy(lightColor));return lightColor.getHex();
  },dispose(){
   group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});
-  [floor,lip,emitter,halo].forEach(m=>m.dispose());
+  floor.dispose();
   lamps.forEach(l=>l.dispose());point.dispose();spot.dispose();rim.dispose();fill.dispose();keyCard.dispose();edgeCard.dispose();
  }};
 }
