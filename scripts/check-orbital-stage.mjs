@@ -20,9 +20,18 @@ const compactStage=createLightStage(3,true);const lights=[];
 compactStage.group.traverse(o=>{if(o.isLight)lights.push(o);});assert.equal(lights.length,0);
 for(const preset of LIGHT_ORDER){
  compactStage.setPreset(preset);assert.equal(compactStage.power,LIGHT_PRESETS[preset].ringLight);
- for(const [version,size] of [['v79',128],['v78',256]]){
-  const packed=gunzipSync(await readFile(`public/studio/${version}/${size}/${preset}.bin`));
-  assert.equal(packed.length,3*size*4*size*6,'RGB half float atlas size');
+ for(const size of [128,256]){
+  const packed=gunzipSync(await readFile(`public/studio/v80/${size}/${preset}.bin`));
+  const pixels=3*size*4*size;
+  assert.equal(packed.length,pixels*6,'RGB half float atlas size');
+  // The channels are stored in byte planes. Positive IEEE half floats are ordered
+  // by their bit pattern; 0x4580 is the studio softbox radiance ceiling of 5.5.
+  let peak=0;
+  for(let plane=0;plane<6;plane+=2){
+   const low=plane*pixels,high=low+pixels;
+   for(let i=0;i<pixels;i++)peak=Math.max(peak,packed[low+i]+256*packed[high+i]);
+  }
+  assert.ok(peak>0 && peak<=0x4580,`Unbounded or empty studio reflection: ${preset}/${size}`);
  }
 }
 compactStage.dispose();console.log('PASS — six compact HDR studios, no live lights and twelve validated HDR atlases');

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {gBufferHeader} from './product-post.ts';
 import {microFinishes,surfaceHeader} from './surface-detail.ts';
 import catalogue from './catalogue-data.json' with {type:'json'};
 import overrides from './pbr-overrides.json' with {type:'json'};
@@ -58,7 +57,7 @@ export class MaterialBinding {
  private useFilmSubstrate={value:1};
 
  private readonly detail={
-  plateAxis:{value:new THREE.Vector3()},edgeLift:{value:.84},finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
+  plateAxis:{value:new THREE.Vector3()},finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
   finishTint:{value:new THREE.Color(1,1,1)},microKind:{value:0},microStrength:{value:0},microSeed:{value:0},
   etchRelief:{value:0},grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},
  };
@@ -67,10 +66,10 @@ export class MaterialBinding {
  private readonly textures:TextureBank;
  constructor(knife:Knife,role:Surface,textures:TextureBank,studioOnly=false){
   this.studioOnly=studioOnly;
-  this.knife=knife;this.role=role;this.textures=textures;this.detail.edgeLift.value=role==='blade'?.32:.84;
+  this.knife=knife;this.role=role;this.textures=textures;
   this.material=new THREE.MeshPhysicalMaterial({
    name:knife+'_'+role.toUpperCase(),color:0xffffff,roughness:1,metalness:1,
-   envMapIntensity:1.16,side:THREE.DoubleSide,transparent:false,depthWrite:true,forceSinglePass:true,
+   envMapIntensity:1.16,side:THREE.DoubleSide,transparent:false,premultipliedAlpha:true,depthWrite:true,forceSinglePass:true,
   });
   this.material.normalScale.setScalar(role==='blade'?.53:role==='metals'?.78:.86);
   this.material.onBeforeCompile=shader=>{
@@ -81,26 +80,30 @@ export class MaterialBinding {
     // Keep broad panels on the same reflection plane across split vertices. The raised edges retain their normals.
     objectNormal=normalize(mix(objectNormal,sign(alignment)*plateAxis,.97*smoothstep(.954,.988,abs(alignment))));
    `).replace('#include <begin_vertex>','#include <begin_vertex>\n vStock=stock;');
-   shader.fragmentShader=(studioOnly?'':gBufferHeader)+surfaceHeader+shader.fragmentShader;
-   if(!studioOnly)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    #include <opaque_fragment>
-    surfaceData=vec4(packSurfaceNormal(normal),clamp(roughnessFactor,0.,1.),clamp(metalnessFactor,0.,1.));`);
-   if(studioOnly)shader.fragmentShader='uniform float etchRelief;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   shader.fragmentShader=surfaceHeader+shader.fragmentShader;
+   const etchedFinish=studioOnly?`
     #ifdef USE_ROUGHNESSMAP
      if(etchRelief>.5){
-      // The mipmapped finish carries the ring or ladder pattern from the original surface.
-      // Recover its low-light contrast under diffuse studio illumination and keep bright glints intact.
       float lowLight=1.-smoothstep(.15,.55,dot(outgoingLight,vec3(.2126,.7152,.0722)));
       float relief=clamp(.85+2.25*(texelRoughness.g-.31),.60,1.16);
       outgoingLight*=mix(1.,relief,lowLight);
      }
-    #endif
+    #endif`:'';
+   shader.fragmentShader='uniform float etchRelief;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    ${etchedFinish}
+    // Roll off high radiance before the multisample resolve. A tiny polished facet
+    // must not dominate the neighbouring coverage samples in the same pixel.
+    float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+    if(peak>.72){
+     float excess=peak-.72;
+     outgoingLight*=(.72+excess/(1.+excess/1.35))/peak;
+    }
     #include <opaque_fragment>`);
    shader.uniforms.pbrLift=this.lift;
    shader.uniforms.pbrScatter=this.scattering;
    shader.uniforms.pbrFilmSubstrate=this.useFilmSubstrate;
    shader.uniforms.resinTint={value:this.material.attenuationColor};
-   shader.fragmentShader='uniform vec3 resinTint;\nuniform float edgeLift;\nuniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
+   shader.fragmentShader='uniform vec3 resinTint;\nuniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     #ifdef USE_ROUGHNESSMAP
@@ -115,7 +118,7 @@ export class MaterialBinding {
      #endif
      float footprint=max(length(dFdx(vStock)),length(dFdy(vStock)));
      float edgeFilter=smoothstep(.028,.35,footprint)*max(curvature.r,curvature.b);
-     roughnessFactor=clamp(roughnessFactor-.025*curvature.r+.025*curvature.g,.095+.16*edgeFilter,.95);
+     roughnessFactor=clamp(roughnessFactor+.025*curvature.g,.14+.14*curvature.r+.05*edgeFilter,.95);
      diffuseColor.rgb*=finishTint;
      vec3 chip=sRGBTransferOETF(vec4(diffuseColor.rgb,1.0)).rgb;
      vec3 conductor=sRGBTransferEOTF(vec4(0.185+0.78*sqrt(max(chip,vec3(0.0))),1.0)).rgb;
@@ -135,7 +138,11 @@ export class MaterialBinding {
       float variance=min(.12,.42*(dot(dxNormal,dxNormal)+dot(dyNormal,dyNormal)));
       material.roughness=sqrt(material.roughness*material.roughness+variance);
      #endif
+     // Broaden the specular lobe where a bevel or a grazing face is subpixel.
+     material.roughness=max(material.roughness,.14+.26*bevelFootprint+.06*grazingAngle);
      material.roughness+=geometryRoughness;`)
+    .replace('material.anisotropy = saturate( material.anisotropy );',
+     'material.anisotropy=saturate(material.anisotropy*(1.-.72*bevelFootprint));')
     .replace('texture2D( clearcoatMap, vClearcoatMapUv ).x','volumeData.r')
     .replace('texture2D( iridescenceMap, vIridescenceMapUv ).r','filmData.r')
     .replace('texture2D( iridescenceThicknessMap, vIridescenceThicknessMapUv ).g','filmData.g');
@@ -143,18 +150,19 @@ export class MaterialBinding {
     .replace('texture2D( transmissionMap, vTransmissionMapUv ).r','volumeData.r')
     .replace('texture2D( thicknessMap, vThicknessMapUv ).g','volumeData.g');
    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',physical);
-   shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
-    ${metallic}
-    #ifdef USE_ROUGHNESSMAP
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.65,.69),curvature.b*edgeLift);
-     metalnessFactor=mix(metalnessFactor,1.,curvature.b);
-    #endif`);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',metallic);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+    #include <normal_fragment_begin>
+    float normalTurn=max(length(dFdx(nonPerturbedNormal)),length(dFdy(nonPerturbedNormal)));
+    float grazingAngle=1.-saturate(dot(nonPerturbedNormal,normalize(vViewPosition)));
+    float bevelFootprint=max(smoothstep(.018,.23,normalTurn),grazingAngle*grazingAngle);
+   `);
    const normalChunk=THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;',`
     if(grainMix>.001){
      vec3 wood=texture2D(timberNormal,vNormalMapUv).xyz*2.-1.;
      mapN=normalize(vec3(mapN.xy/max(.25,mapN.z)+wood.xy/max(.25,wood.z)*grainMix,1.));
     }
-    mapN.xy *= normalScale;`);
+    mapN.xy *= normalScale*mix(1.,.35,bevelFootprint);`);
    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',normalChunk+(studioOnly?'':`
     #ifdef USE_NORMALMAP_TANGENTSPACE
      float polish=curvature.b;
@@ -165,7 +173,7 @@ export class MaterialBinding {
      #endif
      normal=microNormal(-vViewPosition,normal,slope);
     #endif`));
-   if(studioOnly)shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+   shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
     #include <aomap_fragment>
     #ifdef USE_ROUGHNESSMAP
      float cavity=mix(1.,texelRoughness.r,.75);
@@ -203,7 +211,7 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> studioOnly?'memento-studio-79':'memento-pbr-79';
+  this.material.customProgramCacheKey=()=> studioOnly?'memento-studio-80':'memento-pbr-80';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
  }

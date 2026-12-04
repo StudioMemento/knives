@@ -7,7 +7,7 @@ export async function loadStudioMaps(renderer:WebGLRenderer,compact:boolean,sign
  const size=compact?128:256,width=3*size,height=4*size,count=width*height;
  const maps=new Map<LightPreset,DataTexture>();
  async function load(id:LightPreset){
-  const res=await fetch('/studio/'+(compact?'v79':'v78')+'/'+size+'/'+id+'.bin',{signal});
+  const res=await fetch('/studio/v80/'+size+'/'+id+'.bin',{signal});
   if(!res.ok||!res.body)throw Error('Missing studio map '+id);
   let packed:Uint8Array;
   if(typeof DecompressionStream==='function'){

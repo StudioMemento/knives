@@ -64,8 +64,11 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
     materials.push(surface);studio.add(new THREE.Mesh(dome,surface));
    }
    for(const box of (compact?[...setup.cards,...capturedLamps(id)]:setup.cards)) {
+    // At capture time, spread very hot cards over a larger solid angle. The
+    // integrated light stays the same while tiny bevels see a softer reflection.
+    const spread=Math.sqrt(Math.max(1,box.output/5.5));
     const material=new THREE.ShaderMaterial({
-     uniforms:{radiance:{value:new THREE.Color(box.color).multiplyScalar(box.output)}},
+     uniforms:{radiance:{value:new THREE.Color(box.color).multiplyScalar(box.output/(spread*spread))}},
      vertexShader:'varying vec2 panelUV;void main(){panelUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
      fragmentShader:`varying vec2 panelUV;uniform vec3 radiance;void main(){
       vec2 edge=min(panelUV,1.-panelUV);
@@ -76,7 +79,7 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
     materials.push(material);
     const card = new THREE.Mesh(plane,material);
     card.position.fromArray(box.position);
-    card.scale.set(box.size[0],box.size[1],1);
+    card.scale.set(box.size[0]*spread,box.size[1]*spread,1);
     card.lookAt(0,0,0);
     card.rotateZ(box.roll ?? 0);
     studio.add(card);
@@ -94,37 +97,41 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
  return {texture,target(id:LightPreset){texture(id);return cache.get(id)!;},dispose(){for(const target of cache.values())target.dispose();generator.dispose();}};
 }
 
-/** A physical annular slot, in the same XZ coordinates as the orbiting products. */
+/** A continuous antialiased ring on the fixed graphite stage. */
 export function createLightStage(frontLayer=3,studioOnly=false){
  const group=new THREE.Group(),r=RAIL.radius;
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
  const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
  const power={value:1};
- const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:true,side:THREE.DoubleSide,
-  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power},
+ const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,displayRatio:{value:1}},
   vertexShader:'varying vec2 ground;void main(){ground=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power;
+  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power,displayRatio;
    void main(){
-    float radius=length(ground),d=radius-ringRadius,foot=max(fwidth(d),.0005);
-    float sigma=sqrt(.00021+.52*foot*foot);
-    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma);
-    float spill=exp(-abs(d)*9.)*.083+exp(-abs(d)*2.8)*.031;
+    float radius=length(ground),d=radius-ringRadius;
+    float foot=max(length(vec2(dFdx(d),dFdy(d))),.0005);
+    // Keep at least one display pixel of coverage on the far side of the ellipse.
+    float halfWidth=max(.016/foot,.58*displayRatio);
+    float stripe=1.-smoothstep(max(0.,halfWidth-.59),halfWidth+.59,abs(d)/foot);
     float enclosure=exp(-radius*radius/170.);
-    float azimuth=atan(ground.x,-ground.y);
-    float pools=exp(-d*d*.95)*pow(max(0.,.5+.5*cos(azimuth*5.)),8.);
-    float groove=(1.-smoothstep(.044-foot,.088+foot,abs(d)));
-    vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure-.20*pools)*(1.-.6*groove);
+    float groove=1.-smoothstep(.044-foot,.088+foot,abs(d));
     vec2 wash=(ground-vec2(-3.2,1.4))*vec2(.55,.20);
-    graphite+=vec3(.004,.005,.006)*exp(-dot(wash,wash));
-    float opacity=clamp(.27*enclosure+spill+stripe,.0,1.);
-    vec3 light=graphite+ink*power*(1.75*stripe+spill*.32)/max(.001,opacity);
-    gl_FragColor=vec4(light,opacity);
+    vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure)*(1.-.6*groove)
+                +vec3(.004,.005,.006)*exp(-dot(wash,wash));
+    float baseAlpha=.29*enclosure;
+    float opacity=stripe+(1.-stripe)*baseAlpha;
+    // The cached floor contains display-referred colours; the transparent material blends
+    // them into premultiplied storage. Only the machined slot emits light.
+    vec3 floorColor=sRGBTransferOETF(vec4(graphite,1.)).rgb;
+    vec3 ringColor=sRGBTransferOETF(vec4(ink*.72*power,1.)).rgb;
+    vec3 color=mix(floorColor*baseAlpha,ringColor,stripe);
+    gl_FragColor=vec4(color/max(opacity,.00001),opacity);
    }`});
- // One continuous cross-section forms the floor, bevels and recessed emitter.
- // No overlapping annuli compete for depth at grazing angles.
- const profile=[[0,0],[r-.095,0],[r-.064,-.006],[r-.047,-.019],
-  [r+.047,-.019],[r+.064,-.006],[r+.095,0],[12,0],[48,0]];
- const ground=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),512),floor);
+ // The slot and the graphite share one plane, so at grazing angles a front lip
+ // cannot intermittently hide the emitter a few subpixels behind it.
+ const surface=new THREE.PlaneGeometry(96,96).rotateX(-Math.PI/2);
+ const ground=new THREE.Mesh(surface,floor);
+ ground.onBeforeRender=renderer=>{floor.uniforms.displayRatio.value=Math.min(renderer.getPixelRatio(),2);};
  ground.renderOrder=1;group.add(ground);
  const live=studioOnly?null:createStudioLights(group,frontLayer,r);
  const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();

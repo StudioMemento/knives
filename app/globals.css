@@ -43,7 +43,6 @@ h1,h2,h3,p{margin:0}
  --ring-light:var(--white);
  --ring-ink:color-mix(in srgb,var(--ring-light) 68%,white);
  --ring-pale:color-mix(in srgb,var(--ring-light) 28%,var(--white));
- --ring-glow:color-mix(in srgb,var(--ring-light) 38%,transparent);
  --ring-line:min(67.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--tool-gap) - var(--panel-height) - var(--panel-gap)));
 }
 .environment,.stage,.stage-input {position:absolute;inset:0;width:100%;height:100%}
@@ -57,19 +56,16 @@ h1,h2,h3,p{margin:0}
  .experience[data-custom-pointer] .ring-cursor {display:block;position:fixed;left:0;top:0;z-index:30;
   width:14px;height:16px;will-change:transform}
  .ring-cursor::after {content:"";position:absolute;inset:0;background:#fff;clip-path:polygon(0 0,100% 63%,51% 66%,27% 100%)}
- .cursor-trail {position:absolute;left:4px;top:5px;width:20px;height:5px;opacity:0;transform-origin:0 50%;
-  background:linear-gradient(90deg,var(--ring-light),var(--ring-glow) 58%,transparent);
-  border-radius:50%;filter:blur(1.6px);will-change:transform,opacity}
+
 }
 .brand-rail,.control-dock {
  position:absolute;left:var(--safe-left);right:var(--safe-right);width:var(--ui-width);
  margin-inline:auto;pointer-events:none;
 }
-.brand-rail {top:var(--top);z-index:2}
+.brand-rail {top:var(--top);z-index:3}
 .brand {width:100%;min-height:44px;display:grid;align-items:center;pointer-events:auto}
-.brand:focus-visible {outline:none}
-.brand:focus-visible .wordmark {filter:drop-shadow(0 0 3px var(--ring-ink))}
-.wordmark {display:flex;align-items:center;justify-content:space-between;width:100%;filter:drop-shadow(0 0 3px #ffffff38)}
+.experience .brand:focus-visible {outline:1px solid var(--ring-ink);outline-offset:1px}
+.wordmark {display:flex;align-items:center;justify-content:space-between;width:100%}
 .wordmark img {display:block;width:9px;height:9px}
 
 .product-heading,.product-info {position:absolute;inset-inline:15%;top:var(--readout-top);pointer-events:none}
@@ -119,23 +115,42 @@ h1,h2,h3,p{margin:0}
 .config-swatch {position:relative;display:block;width:100%;aspect-ratio:1;background:currentColor}
 .config-finish,.config-finish .sample {clip-path:polygon(22% 0,100% 0,100% 78%,78% 100%,0 100%,0 22%)}
 
-/* One masked backdrop under the controls, from the action row to the device safe area. */
-.bottom-veil {position:absolute;z-index:1;inset:auto 0 0;pointer-events:none;
- height:calc(var(--foot) + var(--nav-height) + var(--panel-height) + var(--action-height) + var(--dock-gap) + var(--dock-gap));
- background:linear-gradient(to bottom,transparent,rgba(8,9,10,.28))}
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
- .bottom-veil {background:transparent;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  -webkit-mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.14) 25%,rgba(0,0,0,.70) 67%,black 100%);
-  mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.14) 25%,rgba(0,0,0,.70) 67%,black 100%)}
+/* One composited backdrop behind the dock. The fade reaches full strength before the edit
+   labels. Its horizontal feather leaves the model beside the desktop controls in focus. */
+.bottom-veil {
+ position:absolute;z-index:2;bottom:0;left:var(--safe-left);right:var(--safe-right);margin-inline:auto;
+ pointer-events:none;
+ --veil-lead:clamp(22px,3.8dvh,42px);
+ --veil-wing:clamp(24px,6vw,64px);
+ --veil-mask-y:linear-gradient(to bottom,transparent,rgba(0,0,0,.38) var(--veil-lead),
+  rgba(0,0,0,.86) calc(var(--veil-lead) + var(--action-height) / 2),
+  black calc(var(--veil-lead) + var(--action-height)));
+ --veil-mask-x:linear-gradient(to right,transparent,black var(--veil-wing),black calc(100% - var(--veil-wing)),transparent);
+ width:min(calc(100% - var(--safe-left) - var(--safe-right)),calc(var(--ui-width) + 2 * var(--veil-wing)));
+ height:calc(var(--veil-lead) + var(--foot) + var(--nav-height) + var(--panel-height) + var(--action-height) + 2 * var(--dock-gap));
+ background:linear-gradient(to bottom,rgba(10,11,13,.16),rgba(10,11,13,.47));
+ -webkit-mask-image:var(--veil-mask-y),var(--veil-mask-x);
+ -webkit-mask-composite:source-in;
+ mask-image:var(--veil-mask-y),var(--veil-mask-x);
+ mask-composite:intersect;
 }
-.control-dock {z-index:2;bottom:var(--foot);display:grid;row-gap:var(--tool-gap)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+ .bottom-veil {
+  background:linear-gradient(to bottom,rgba(10,11,13,.08),rgba(10,11,13,.32));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+ }
+ .experience[data-section=stage] .bottom-veil {
+  background:rgba(10,11,13,.10);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+ }
+}
+.control-dock {z-index:3;bottom:var(--foot);display:grid;row-gap:var(--tool-gap)}
 .sequence-nav {height:var(--nav-height);display:flex;justify-content:space-between;align-items:center}
 .chapter-button,.knife-nav button {display:grid;place-items:center;pointer-events:auto}
 .chapter-button {position:relative;width:var(--nav-hit);height:var(--nav-height);color:color-mix(in srgb,var(--ring-light) 18%,#81868b)}
 .knife-nav svg {stroke-linecap:square;stroke-linejoin:miter}
 .chapter-button svg {width:var(--nav-mark);height:var(--nav-mark)}
 .chapter-button[aria-current=step] {color:var(--ring-light)}
-.chapter-button[aria-current=step] svg {filter:drop-shadow(0 0 2px var(--ring-glow))}
 @media(hover:hover) and (pointer:fine) {
  .chapter-button:not([aria-current]):hover {color:var(--ring-ink)}
 }
@@ -170,7 +185,6 @@ h1,h2,h3,p{margin:0}
 .choice.style .sample-outline,.choice.style .sample {clip-path:polygon(22% 0,100% 0,100% 78%,78% 100%,0 100%,0 22%)}
 .choice[aria-pressed=true] .sample-outline {background:var(--ring-light)}
 .choice[aria-pressed=true] .sample {inset:2px}
-.choice[aria-pressed=true] {filter:drop-shadow(0 0 2px var(--ring-glow))}
 @media(hover:hover) and (pointer:fine) {
  .choice:not([aria-pressed=true]):hover .sample-outline {background:var(--ring-ink)}
  .technical-hud button:not([aria-pressed=true]):hover svg {color:var(--ring-ink)}
@@ -299,7 +313,7 @@ h1,h2,h3,p{margin:0}
  .experience {--dock-gap:clamp(3px,.9dvh,6px)}
  .experience {--nav-height:30px;--action-height:28px;--row-height:23px;--label-height:12px;--swatch-limit:20px;--foot:max(5px,env(safe-area-inset-bottom))}
 }
-.autoplay-reel {position:absolute;inset:auto 0 0;height:2px;z-index:3;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;pointer-events:none}
+.autoplay-reel {position:absolute;inset:auto 0 0;height:2px;z-index:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;pointer-events:none}
 .autoplay-reel span {overflow:hidden;background:rgba(207,217,225,.19)}
 .autoplay-reel i {display:block;height:100%;background:var(--ring-light);transform-origin:left center;transform:scaleX(0)}
 .autoplay-reel [data-reel-state="played"] i {transform:scaleX(1);opacity:.64}
@@ -308,6 +322,32 @@ h1,h2,h3,p{margin:0}
 .product-heading,.product-info {opacity:var(--product-ink,1);transform:translateX(var(--product-shift,0px))}
 .environment::after {content:"";position:absolute;inset:0;background-image:url('/ui/stage-dither.webp');background-size:192px 192px;opacity:.009;pointer-events:none}
 
-@media (pointer:coarse) and (min-width:360px) and (min-height:650px) {
- .experience {--bank-width:min(132px,calc((var(--ui-width) - 25px)/2));--row-height:44px;--swatch:28px}
+/* The desktop rail sets the order, outside alignments and relative glyph sizes.
+   On touchscreens the visible marks are smaller than their independent hit areas. */
+@media (max-width:767px), (pointer:coarse) and (max-width:1024px) {
+ .experience {
+  --ui-width:min(clamp(224px,66vw,264px),calc(100vw - var(--safe-left) - var(--safe-right) - 16px));
+  --nav-hit:min(44px,calc(var(--ui-width) / 5));
+  --nav-height:44px;--action-height:44px;--nav-mark:clamp(20px,5.4vw,23px);
+  --bank-width:calc((var(--ui-width) - var(--nav-hit) + var(--nav-mark)) * .405);
+  --swatch:clamp(19px,5.4vw,22px);--row-height:clamp(30px,8.6vw,36px);
+  --option-gap:4px;--label-size:10px;--label-height:13px;
+  --dock-gap:clamp(3px,.75dvh,7px);
+  --foot:max(clamp(6px,1.35dvh,13px),calc(env(safe-area-inset-bottom) + 4px));
+ }
+ .knife-step svg {width:31px}
+ .pose-action svg {width:21px;height:21px}
+ .shuffle-action svg {width:20px;height:20px}
+ .wordmark img {width:7px;height:7px}
+}
+@media (orientation:portrait) and (max-width:600px) {
+ .configuration {--summary-chip:10px;--summary-gap:4px;--summary-head-gap:3px;--summary-row-gap:2px;
+  --summary-group-gap:7px;font-size:clamp(10px,2.7vw,11.5px);line-height:1.2}
+}
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse) {
+ .experience {
+  --nav-height:34px;--action-height:34px;--row-height:26px;--swatch:18px;
+  --label-size:9px;--label-height:11px;--dock-gap:3px;--foot:max(5px,env(safe-area-inset-bottom));
+ }
+ .bottom-veil {--veil-lead:18px}
 }

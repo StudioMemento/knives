@@ -48,7 +48,7 @@ const server=createServer(async(req,res)=>{
   if(rgba.length!==count*8)throw Error('Incomplete HDR atlas');
   const packed=Buffer.allocUnsafe(count*6);
   for(let i=0;i<count;i++)for(let channel=0;channel<6;channel++)packed[channel*count+i]=rgba[i*8+channel];
-  const subpath=join(size===128?'v79':'v78',sizeText);
+  const subpath=join('v80',sizeText);
   const file=join(subpath,id+'.bin');await mkdir(join(temp,subpath),{recursive:true});
   await writeFile(join(temp,file),gzipSync(packed,{level:7}));files.push(file);res.end('OK');
  }catch(error){console.error(error);res.writeHead(500).end();}
@@ -60,7 +60,7 @@ try{
  const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
  await page.evaluate(()=>window.capture());
  if(new Set(files).size!==2*LIGHT_ORDER.length)throw Error('Incomplete capture');
- for(const subpath of ['v79/128','v78/256'])await mkdir(join(destination,subpath),{recursive:true});
+ for(const subpath of ['v80/128','v80/256'])await mkdir(join(destination,subpath),{recursive:true});
  for(const file of files)await rename(join(temp,file),join(destination,file));
 }finally{
  await browser?.close();server.close();await rm(temp,{recursive:true,force:true});

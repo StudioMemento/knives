@@ -134,7 +134,7 @@ export default function Stage({state,...callbacks}:Props){
   const signal=manifestAbort.signal;
   const warmCamera=new THREE.PerspectiveCamera(42,1,.05,80);
   warmCamera.position.z=7;warmCamera.layers.set(FRONT);warmCamera.updateMatrixWorld();
-  const warmTarget=new THREE.WebGLRenderTarget(32,32,{count:compact?1:2});
+  const warmTarget=new THREE.WebGLRenderTarget(32,32);
   async function warmRig(rig:Rig,index:number){
    const check=()=>signal.throwIfAborted();
    await rig.lod.prepare(true);check();
@@ -432,7 +432,7 @@ export default function Stage({state,...callbacks}:Props){
     }
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
-    post.render(scene,camera,lightStage.color,tint,lightStage.power,FRONT,productRevision,shadowRevision,
+    post.render(scene,camera,tint,lightStage.power,FRONT,productRevision,shadowRevision,
      motion?.edge??0,motion?.side??0,travelDirection);
    }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
    if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
