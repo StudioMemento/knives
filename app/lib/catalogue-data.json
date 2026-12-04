@@ -203,7 +203,7 @@
       ]
     },
     "metals": {
-      "swatchRow": 3,
+      "swatchRow": 4,
       "default": [
         1,
         0
@@ -306,7 +306,7 @@
   },
   "VERTEX": {
     "blade": {
-      "swatchRow": 5,
+      "swatchRow": 6,
       "default": [
         0,
         0
@@ -408,7 +408,7 @@
       ]
     },
     "handle": {
-      "swatchRow": 7,
+      "swatchRow": 8,
       "default": [
         1,
         2
@@ -511,7 +511,7 @@
       ]
     },
     "metals": {
-      "swatchRow": 8,
+      "swatchRow": 10,
       "default": [
         1,
         0
@@ -616,7 +616,7 @@
   },
   "QUAD": {
     "blade": {
-      "swatchRow": 10,
+      "swatchRow": 12,
       "default": [
         2,
         1
@@ -718,7 +718,7 @@
       ]
     },
     "handle": {
-      "swatchRow": 12,
+      "swatchRow": 14,
       "default": [
         1,
         0
@@ -825,7 +825,7 @@
       ]
     },
     "metals": {
-      "swatchRow": 13,
+      "swatchRow": 16,
       "default": [
         1,
         0
@@ -929,7 +929,7 @@
   },
   "EDGE": {
     "blade": {
-      "swatchRow": 15,
+      "swatchRow": 18,
       "default": [
         1,
         0
@@ -1030,7 +1030,7 @@
       ]
     },
     "handle": {
-      "swatchRow": 17,
+      "swatchRow": 20,
       "default": [
         1,
         4
@@ -1129,7 +1129,7 @@
       ]
     },
     "metals": {
-      "swatchRow": 18,
+      "swatchRow": 22,
       "default": [
         1,
         0
@@ -1232,7 +1232,7 @@
   },
   "TRIS": {
     "blade": {
-      "swatchRow": 20,
+      "swatchRow": 24,
       "default": [
         1,
         0
@@ -1333,7 +1333,7 @@
       ]
     },
     "handle": {
-      "swatchRow": 22,
+      "swatchRow": 26,
       "default": [
         1,
         0
@@ -1442,7 +1442,7 @@
       ]
     },
     "metals": {
-      "swatchRow": 23,
+      "swatchRow": 28,
       "default": [
         0,
         0

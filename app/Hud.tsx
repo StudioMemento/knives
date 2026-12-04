@@ -104,9 +104,8 @@ function PanelTitle({text}: {text:string}) {
 }
 
 type Kind='color'|'style';
-function Sample({item,index,row}:{item:Option;index:number;row:number}){
- if(item.sample)return <span className="sample photo-sample" style={{backgroundImage:'url('+item.sample+')'}}/>;
- const style:CSSProperties={backgroundPosition:index*20+'% '+(row/24*100)+'%'};
+function Sample({index,row}:{index:number;row:number}){
+ const style:CSSProperties={backgroundPosition:index*20+'% '+(row/29*100)+'%'};
  return <span className="sample atlas" style={style}/>;
 }
 
@@ -122,13 +121,13 @@ function ConfigurationSummary({model, config}: {model:number; config:Configurati
     <dt><span className="part-marker" aria-hidden="true">//</span><span>{partLabels[surface]}</span></dt>
     <dd aria-label={'Style: '+material.name}>
      <span className="config-swatch config-finish" aria-hidden="true">
-      <Sample item={material} index={selected.style} row={options.swatchRow+1}/>
+      <Sample index={selected.style} row={options.swatchRow+1}/>
      </span>
      <span data-material-name>{material.name}</span>
     </dd>
     <dd aria-label={'Color: '+color.name}>
      <span className="config-swatch config-tone" aria-hidden="true">
-      <Sample item={color} index={selected.color} row={options.swatchRow}/>
+      <Sample index={selected.color} row={options.swatchRow}/>
      </span>
      <span data-color-name>{color.name}</span>
     </dd>
@@ -144,7 +143,7 @@ function ChoiceGroup({kind,surface,options,selected,row,onSelect}:{
   <div className="choice-grid" role="group"  aria-label={surface+' '+kind}>
    {options.map((item,i)=><button key={item.name} type="button" className={'choice '+kind}
     aria-label={item.name} aria-description={item.description} aria-pressed={i===selected} onClick={()=>onSelect(i)}>
-    <span className="sample-outline"><Sample item={item} index={i} row={row}/></span>
+    <span className="sample-outline"><Sample index={i} row={row}/></span>
    </button>)}
   </div></div>;
 }

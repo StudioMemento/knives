@@ -7,7 +7,7 @@ import {backdropOpacity,slotOffset,railPoint,RAIL} from '../app/lib/choreography
 import {KNIVES,PREVIOUS_ORDER,IDLE_TILT_LIMIT} from '../app/lib/state.ts';
 import {CATALOGUE,catalogueChoices,configurationPrice,SURFACES} from '../app/lib/catalogue.ts';
 
-const metas=JSON.parse(fs.readFileSync('public/models/v73/manifest.json')).models;
+const metas=JSON.parse(fs.readFileSync('public/models/v75/manifest.json')).models;
 const hulls=JSON.parse(fs.readFileSync('app/lib/shot-outlines.json'));
 const sizes=[[320,568],[390,844],[430,932],[768,1024],[844,390],[1366,768],[1440,900],[2560,1080],[3440,1440],[3840,1080]];
 let count=0;
@@ -20,7 +20,7 @@ for(const meta of metas)for(const [width,height] of sizes){
  const stage=stageFrame(meta,vw,vh);
  const shots=[0,1,2,3,4].map(i=>chapterFrame(i,meta,stage,vw,vh,portrait,rect));
  for(const [i,shot] of shots.entries()){
-  const key=i===1?'blade':i===2||i===3?'folded':'assembled';
+  const key=i===1?'blade':i===2?'folded':i===3?'exploded':'assembled';
   const coords=hulls[meta.id][key],p=new Vector3(),xs=[],ys=[];
   for(let j=0;j<coords.length;j+=3){
    p.fromArray(coords,j).multiplyScalar(.00001).sub(shot.focus).multiplyScalar(shot.scale*DISPLAY/meta.bounds.size[0]);
@@ -38,22 +38,26 @@ for(const meta of metas)for(const [width,height] of sizes){
    assert.ok(Math.abs(fraction-.90)<.00025,meta.id+' hero diagonal '+fraction);
    assert.ok(Math.min(l,t,1-r,1-b)>.015,'Hero clipped on '+width+'×'+height);
   }else{
-   assert.ok(l>=rect[0]-eps&&r<=rect[2]+eps&&t>=rect[1]-eps&&b<=rect[3]+eps,meta.id+' clips '+key);
-   const fillX=(r-l)/(rect[2]-rect[0]),fillY=(b-t)/(rect[3]-rect[1]);
+   const area=i===4?[.05,.045,.95,.955]:i===3?[.05,rect[1],.95,rect[3]]:rect;
+   assert.ok(l>=area[0]-eps&&r<=area[2]+eps&&t>=area[1]-eps&&b<=area[3]+eps,meta.id+' clips '+key);
+   const fillX=(r-l)/(area[2]-area[0]),fillY=(b-t)/(area[3]-area[1]);
+   if(i===4)assert.ok(Math.abs((r-l)-.90)<.001,meta.id+' side view width');
    assert.ok(Math.max(fillX,fillY)>.998,'The selected component fills its own chapter area');
-   if((i!==4||portrait)&&width/height<=3)assert.ok(Math.min(fillX,fillY)>.98,meta.id+' '+i);
+   if(i<=2&&width/height<=3)assert.ok(Math.min(fillX,fillY)>.98,meta.id+' '+i);
   }
   count++;
  }
  const [hero,blade,handle,detail,inspect]=shots;
  assert.deepEqual(blade.focus.toArray(),meta.focusPoints.blade);
  assert.deepEqual(handle.focus.toArray(),meta.focusPoints.handle);
- assert.equal(handle.closed,1);assert.equal(detail.closed,1);assert.equal(blade.closed,0);
- assert.ok(new Vector3(0,1,0).applyQuaternion(detail.rotation).z>.83,'Details shows the upper profile');
+ assert.equal(handle.closed,1);assert.equal(detail.closed,0);assert.equal(blade.closed,0);
+ assert.ok(new Vector3(0,1,0).applyQuaternion(detail.rotation).z>.63,'Details separates the visible layers');
  const axis=new Vector3(1,0,0).applyQuaternion(hero.rotation);
  assert.ok(axis.x<0&&axis.y<0);
  if(portrait&&height/width>1.8)assert.ok(Math.abs(axis.y/axis.x)>1,'Tall screens use a steep diagonal');
- if(!portrait)assert.ok(new Vector3(1,0,0).applyQuaternion(inspect.rotation).x<-.99,'Inspection offers a true side elevation');
+ const detailAxis=new Vector3(1,0,0).applyQuaternion(detail.rotation);
+ assert.ok(Math.abs(detailAxis.y)>.15&&Math.abs(detailAxis.x)>.30,'Exploded details has a diagonal silhouette');
+ assert.ok(new Vector3(1,0,0).applyQuaternion(inspect.rotation).x<-.999,'Inspection offers a horizontal side elevation');
  assert.equal(chapterFrame(5,meta,hero,vw,vh,portrait,rect),hero);
 }
 const step=.05;

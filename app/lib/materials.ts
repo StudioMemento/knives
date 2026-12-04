@@ -8,70 +8,22 @@ import type {Finish,Surface,KNIVES} from './state';
 
 type Knife=typeof KNIVES[number];
 export type TextureLevel='lo'|'web';
-type Entry={texture:Promise<THREE.Texture>;uses:number;pixels:number;last:number;ready?:THREE.Texture};
 type Lease={texture:Promise<THREE.Texture>;release:()=>void};
 type Override={optics?:boolean;direction?:boolean};
 const overridePairs:Record<string,Override>=overrides;
 const numberId=(value:number)=>String(value+1).padStart(2,'0');
 
-async function loadMap(url:string,anisotropy:number){
- let texture:THREE.Texture;
- if(typeof createImageBitmap==='function'){
-  const response=await fetch(url);
-  if(!response.ok)throw Error('Missing material map '+url+' ('+response.status+')');
-  const blob=await response.blob();
-  try{
-   const bitmap=await createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});
-   texture=new THREE.Texture(bitmap);
-  }catch{
-   const objectURL=URL.createObjectURL(blob);
-   try{texture=await new THREE.TextureLoader().loadAsync(objectURL);}
-   finally{URL.revokeObjectURL(objectURL);}
-  }
- }else{
-  texture=await new THREE.TextureLoader().loadAsync(url);
- }
- texture.name=url;texture.flipY=false;texture.premultiplyAlpha=false;texture.anisotropy=anisotropy;
- texture.colorSpace=url.endsWith('BaseColor.webp')?THREE.SRGBColorSpace:THREE.NoColorSpace;
- texture.needsUpdate=true;
- return texture;
-}
-
+// The collection owns the maps. A selection only rebinds textures already on the GPU.
 export class TextureBank {
- private entries=new Map<string,Entry>();
- private clock=0;
- private disposed=false;
- private readonly anisotropy:number;
- constructor(anisotropy:number){this.anisotropy=anisotropy;}
- private free(entry:Entry){
-  const t=entry.ready;if(!t)return;
-  t.dispose();
-  if(typeof ImageBitmap!=='undefined'&&t.image instanceof ImageBitmap)t.image.close();
- }
- private trim(){
-  const idle=[...this.entries].filter(([,e])=>!e.uses&&e.ready).sort((a,b)=>a[1].last-b[1].last);
-  let pixels=idle.reduce((n,[,e])=>n+e.pixels,0);
-  for(const [url,e] of idle){
-   if(pixels<=2*1024*1024)break;
-   this.free(e);this.entries.delete(url);pixels-=e.pixels;
-  }
- }
+ private readonly maps=new Map<string,Promise<THREE.Texture>>();
+ private readonly textures=new Set<THREE.Texture>();
+ add(texture:THREE.Texture){this.maps.set(texture.name,Promise.resolve(texture));this.textures.add(texture);}
  acquire(url:string):Lease{
-  let entry=this.entries.get(url);
-  if(!entry){
-   const texture=loadMap(url,this.anisotropy);
-   const item:Entry={texture,uses:0,pixels:0,last:0};
-   entry=item;this.entries.set(url,item);
-   texture.then(t=>{
-    const size=t.image as {width:number;height:number};
-    item.ready=t;item.pixels=size.width*size.height;
-    if(this.disposed)this.free(item);else this.trim();
-   },()=>{if(this.entries.get(url)===item)this.entries.delete(url);});
-  }
-  const retained=entry;retained.uses++;retained.last=++this.clock;
-  return {texture:retained.texture,release:()=>{retained.uses--;retained.last=++this.clock;this.trim();}};
+  const texture=this.maps.get(url);
+  if(!texture)throw Error('The finish catalogue is incomplete: '+url);
+  return {texture,release:()=>{}};
  }
- dispose(){this.disposed=true;for(const e of this.entries.values())this.free(e);this.entries.clear();}
+ dispose(){for(const texture of this.textures)texture.dispose();this.textures.clear();this.maps.clear();}
 }
 
 export function materialPaths(knife:Knife,role:Surface,finish:Finish,level:TextureLevel,flat?:Override){
@@ -102,7 +54,7 @@ export class MaterialBinding {
  private useFilmSubstrate={value:1};
 
  private readonly detail={
-  finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
+  plateAxis:{value:new THREE.Vector3()},edgeLift:{value:.84},finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
   finishTint:{value:new THREE.Color(1,1,1)},microKind:{value:0},microStrength:{value:0},microSeed:{value:0},
   grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},
  };
@@ -110,15 +62,20 @@ export class MaterialBinding {
  private readonly role:Surface;
  private readonly textures:TextureBank;
  constructor(knife:Knife,role:Surface,textures:TextureBank){
-  this.knife=knife;this.role=role;this.textures=textures;
+  this.knife=knife;this.role=role;this.textures=textures;this.detail.edgeLift.value=role==='blade'?.32:.84;
   this.material=new THREE.MeshPhysicalMaterial({
    name:knife+'_'+role.toUpperCase(),color:0xffffff,roughness:1,metalness:1,
    envMapIntensity:1.16,side:THREE.DoubleSide,transparent:false,depthWrite:true,forceSinglePass:true,
   });
-  this.material.normalScale.setScalar(role==='blade'?.70:role==='metals'?.78:.86);
+  this.material.normalScale.setScalar(role==='blade'?.53:role==='metals'?.78:.86);
   this.material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,this.detail);
-   shader.vertexShader='attribute vec3 stock; varying vec3 vStock;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vStock=stock;');
+   shader.vertexShader='attribute vec3 stock; varying vec3 vStock; uniform vec3 plateAxis;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+    #include <beginnormal_vertex>
+    float alignment=dot(normalize(objectNormal),plateAxis);
+    // Keep broad panels on the same reflection plane across split vertices. The raised edges retain their normals.
+    objectNormal=normalize(mix(objectNormal,sign(alignment)*plateAxis,.97*smoothstep(.954,.988,abs(alignment))));
+   `).replace('#include <begin_vertex>','#include <begin_vertex>\n vStock=stock;');
    shader.fragmentShader=gBufferHeader+surfaceHeader+shader.fragmentShader;
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     #include <opaque_fragment>
@@ -126,7 +83,7 @@ export class MaterialBinding {
    shader.uniforms.pbrLift=this.lift;
    shader.uniforms.pbrScatter=this.scattering;
    shader.uniforms.pbrFilmSubstrate=this.useFilmSubstrate;
-   shader.fragmentShader='uniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
+   shader.fragmentShader='uniform float edgeLift;\nuniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     #ifdef USE_ROUGHNESSMAP
@@ -137,7 +94,9 @@ export class MaterialBinding {
      #ifdef USE_IRIDESCENCEMAP
       vec4 filmData=texture2D(iridescenceMap,vIridescenceMapUv);
      #endif
-     roughnessFactor=clamp(roughnessFactor-.048*curvature.r+.025*curvature.g,.068,.95);
+     float footprint=max(length(dFdx(vStock)),length(dFdy(vStock)));
+     float edgeFilter=smoothstep(.028,.35,footprint)*max(curvature.r,curvature.b);
+     roughnessFactor=clamp(roughnessFactor-.025*curvature.r+.025*curvature.g,.095+.16*edgeFilter,.95);
      diffuseColor.rgb*=finishTint;
      vec3 chip=sRGBTransferOETF(vec4(diffuseColor.rgb,1.0)).rgb;
      vec3 conductor=sRGBTransferEOTF(vec4(0.185+0.78*sqrt(max(chip,vec3(0.0))),1.0)).rgb;
@@ -166,7 +125,7 @@ export class MaterialBinding {
    shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
     ${metallic}
     #ifdef USE_ROUGHNESSMAP
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.65,.69),curvature.b*.84);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.65,.69),curvature.b*edgeLift);
      metalnessFactor=mix(metalnessFactor,1.,curvature.b);
     #endif`);
    const normalChunk=THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;',`
@@ -208,9 +167,13 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> 'memento-pbr-75';
+  this.material.customProgramCacheKey=()=> 'memento-pbr-78';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
+ }
+ setPlateAxis(rest:THREE.Matrix4){
+  // The axis is expressed in each surface's local normal frame, so it follows the animated part.
+  this.detail.plateAxis.value.set(0,0,1).applyMatrix3(new THREE.Matrix3().setFromMatrix4(rest).transpose()).normalize();
  }
  forPart(name:string){
   return this.hardware&&!name.toLowerCase().includes('__clip_back__')?this.hardware:this.material;

@@ -1,4 +1,4 @@
-# Memento Knives V77
+# Memento Knives V78
 
 La radice dell’archivio è il progetto Next.js. Per Vercel usa il preset Next.js con Node 24. La build genera un sito statico in `out/`.
 
@@ -12,11 +12,11 @@ npm run build
 
 Hyper, Vertex, Edge, Tris e Quad hanno ciascuno tre sezioni con sei finiture e sei colori. Ogni zona consente 36 abbinamenti. Feather Damascus occupa lo slot S06 di Hyper Blade. Una configurazione V71 salvata con il damasco S07 viene letta come S06.
 
-Dall’alto verso il basso compaiono le azioni modello precedente, lama, esploso, Sparkle e modello successivo, il pannello della sezione e infine la navbar. In Stage il pannello intermedio è nascosto. Sparkle estrae colori e finiture per lama, manico e metalli e un nuovo preset luce. La vista, il punto di fuoco, la rotazione manuale e lo zoom conservano i valori scelti. Il prezzo e il riepilogo seguono la configurazione. In Inspect compaiono le sei camere e i sei set luce. Il puntatore, i tasti freccia e i gesti sul modello permettono di navigare, ruotare e modificare lo zoom. Il pannello rispetta la safe area del dispositivo.
+Dall’alto verso il basso compaiono le azioni modello precedente, lama, esploso, Sparkle e modello successivo, il pannello della sezione e infine la navbar. In Home lo spazio del pannello resta riservato. I due gruppi di modifica sono centrati fra la riga dei comandi e la navbar. Il reel sul bordo inferiore ha cinque segmenti da 2 px di altezza e conserva l’avanzamento durante la modifica. Sparkle estrae colori e finiture per lama, manico e metalli e un nuovo preset luce. La vista, il punto di fuoco, la rotazione manuale e lo zoom conservano i valori scelti. Il prezzo e il riepilogo seguono la configurazione. In Inspect compaiono le sei camere e i sei set luce. Il puntatore, i tasti freccia e i gesti sul modello permettono di navigare, ruotare e modificare lo zoom. Il pannello rispetta la safe area del dispositivo.
 
 ## Asset e rendering
 
-Lo showroom presenta un solo modello. In apertura la distanza proiettata fra le due estremità del coltello aperto occupa il 90% della diagonale effettiva del viewport. La composizione si adatta a orientamento e proporzioni dello schermo. Il cambio in dissolvenza avviene sulla stessa postazione dopo il caricamento del modello richiesto.
+Lo showroom presenta un solo modello. In apertura la distanza proiettata fra le due estremità del coltello aperto occupa il 90% della diagonale effettiva del viewport. La composizione si adatta a orientamento e proporzioni dello schermo. Il cambio usa un movimento laterale e una maschera direzionale sincronizzati con nome e prezzo. Il display passa al nuovo modello al centro del movimento. In Details la vista iniziale è diagonale ed esplosa. In Camera / Light la vista iniziale è laterale, con un margine orizzontale del 5% per lato. Le viste macro restano selezionabili.
 
 La rotella e il pinch variano il campo visivo di una sola camera. Ring, piano, riflessi e foschia seguono lo zoom ottico attorno al centro apparente del ring. Durante il drag la camera mantiene la sua posizione. Nei menu il modello ruota attorno alla parte inquadrata, con distanza e perno stabili. Un doppio clic in Inspect permette di scegliere un altro punto sulla superficie.
 
@@ -24,7 +24,9 @@ L’idle ha ampiezza ±2° su ogni asse. I tre cicli durano 60, 72 e 84 secondi.
 
 Il manifest attivo è `public/models/v75/manifest.json`. Edge usa i nuovi GLB Stage e Inspect della V75. Le due facce piane di ciascuna guancetta hanno una normale comune fino al raccordo dei fori. Gli altri quattro modelli usano gli asset V74. Le superfici principali e i bordi dei fori usano normali pesate sulla geometria. Le tangenti conservano l’orientamento delle UV. I quindici atlanti delle finiture usano le UV0 della V72. Il secondo canale UV è stato rimosso dagli asset web della V73. La microtrama usa la posizione del materiale nella posa aperta e segue ogni componente anche durante la chiusura e l’esploso.
 
-`public/pbr/<modello>/<zona>/` contiene le mappe WebP. Il primo piano usa mappe da 1024 px, con NormalGL e ORM da 2048 px per la lama damasco di Hyper. Il primo fotogramma usa mappe da 256 px. Il primo piano passa poi alla qualità piena. In Stage il primo fotogramma usa la mesh leggera. Se il modello occupa almeno 640 px di diagonale a zoom iniziale, il viewer richiede anche il suo dettaglio. L’icona Memento si riempie con il download del primo GLB, la sua decodifica, i materiali e gli elementi dell’interfaccia. Dopo il primo fotogramma, lo showroom scarica in sequenza i GLB compressi degli altri modelli. Al cambio carica i materiali del modello richiesto e rilascia dalla scena la geometria del precedente. BaseColor è in sRGB. Normali, roughness, metalness, curvature e ottica sono dati lineari. Le mappe numeriche vengono compresse in WebP lossless dopo una quantizzazione controllata. Il bake di curvature registra la geometria. Le lampade, le ombre, i riflessi e l’occlusione di contatto seguono la scena in tempo reale.
+`public/pbr/` contiene i master WebP. Lo showroom carica i pacchetti KTX2 in `public/finishes/v78/`. I 15 pacchetti di ciascun profilo coprono le 336 mappe condivise dai 540 abbinamenti selezionabili delle singole superfici. Il profilo compatto conserva le mipmap fino a 512 px. Il profilo completo conserva le due mappe da 2048 px della lama damasco di Hyper. Dopo una modifica ai master o agli override, eseguire `python tools/assets/pack-finishes.py --encoder basisu` con Pillow e il CLI Basis Universal installati. La normale build usa i pacchetti già inclusi.
+
+Il loader prepara i cinque modelli, i due livelli geometrici, le finiture, le varianti shader e i sei ambienti HDR. Questi ultimi sono acquisizioni filtrate degli studi luce. Per aggiornare le acquisizioni dopo una modifica ai preset, eseguire `node tools/assets/bake-studio.mjs` in un ambiente con esbuild, Playwright e Chromium. BaseColor usa sRGB. Le altre mappe conservano i valori lineari. Gli asset restano disponibili per tutta la sessione. Il compositing applica il blur al fondale e risolve i contorni dopo la composizione.
 
 Il compositing usa profondità, normale della superficie, roughness e metalness. La riflessione screen-space usa il colore visibile nel fotogramma. Quando il raggio esce dal quadro la superficie conserva il riflesso dello studio. La finitura delle resine usa trasmissione, spessore locale, assorbimento e inclusioni con parallasse. Il colore del ring parte dal primo campione Handle, C01, di ciascun modello e viene normalizzato per la resa emissiva.
 
@@ -77,10 +79,11 @@ Le interfacce aperte ancora presenti riguardano il fissaggio della clip e la sed
 
 ## Override da Substance 3D Painter
 
-I cinque kit Painter contengono le mesh OBJ nella posa aperta, i master PNG e le maschere. Per appiattire una combinazione e reimportarla, segui `LEGGIMI.md` del kit. Lo showroom carica un override solo per la coppia scelta. Le altre combinazioni mantengono le proprie mappe.
+I cinque kit Painter contengono le mesh OBJ nella posa aperta, i master PNG e le maschere. Per appiattire una combinazione e reimportarla, segui `LEGGIMI.md` del kit. Dopo l’importazione, rigenera i pacchetti KTX2 con il comando indicato sopra. Il loader prepara anche gli override e il configuratore li applica alle coppie corrispondenti.
 
 ```bash
 python tools/pbr/import_painter.py --source Export/HYPER_C02_S06 --model HYPER --zone blade --color C02 --style S06
+python tools/assets/pack-finishes.py --encoder basisu
 npm run build
 ```
 

@@ -2,7 +2,6 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import Stage from './Stage';
 import {CATALOGUE_KEY,SURFACES,catalogueChoices,configurationPrice} from './lib/catalogue';
-import ParticleReveal from './ParticleReveal';
 import RingCursor from './RingCursor';
 import {nearestChapter} from './lib/navigation';
 import {shuffleConfiguration} from './lib/shuffle';
@@ -22,7 +21,8 @@ export default function Experience(){
  const go=useCallback((target:number)=>{
   const s=state.current;
   if(s.target===target){if(sectionAt(target)===0){resetView(s);s.activity++;refresh();}return;}
-  if(sectionAt(s.progress)===0&&sectionAt(target)!==0)chooseSlot(s,Math.round(s.orbit));
+  if(sectionAt(target)===3){s.customFold[2]=0;s.customExplode[2]=1;}
+  if(sectionAt(target)===4){s.inspectPose={closed:0,exploded:0};}
   resetView(s);s.target=target;s.activity++;refresh();
  },[refresh]);
  const stepKnife=useCallback((direction:number)=>{
@@ -40,7 +40,7 @@ export default function Experience(){
  },[]);
  useEffect(()=>{
   let mounted=true;
-  const atlas=new Image();atlas.src='/ui/catalogue-swatches.webp';
+  const atlas=new Image();atlas.src='/ui/catalogue-v78.webp';
   const logo=Array.from(host.current?.querySelectorAll<HTMLImageElement>('.wordmark img')??[]);
   const jobs=[
    document.fonts.load('400 16px Michroma','HYPER CAMERA LIGHT'),
@@ -103,6 +103,7 @@ export default function Experience(){
  const isCustom=section>=1&&section<=3;
  const setRange=(key:'closed'|'exploded',value:number)=>{
   if(isCustom)(key==='closed'?s.customFold:s.customExplode)[section-1]=value;
+  else if(section===4)s.inspectPose[key]=value;
   else s[key]=value;
   s.activity++;refresh();
  };
@@ -115,7 +116,6 @@ export default function Experience(){
   refresh();
  };
  const shuffle=()=>{
-  s.knifeDestination=null;
   shuffleConfiguration(s);saveFinishes();refresh();
  };
  const preset=(v:View)=>{resetView(s);s.view=v;s.activity++;refresh();};
@@ -123,9 +123,9 @@ export default function Experience(){
  const knife = KNIVES[selected];
  const price = configurationPrice(knife, selectedConfig);
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
- const uiReady=ready>0&&artReady;
+ const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="77" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="78" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
@@ -141,7 +141,7 @@ export default function Experience(){
    <div className="knife-nav" role="group" aria-label="Model selection and pose">
    <button type="button" className="knife-step previous" aria-label="Previous model"
     disabled={!uiReady} onClick={()=>stepKnife(-1)}><Glyph name="left" size={44}/></button>
-   <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:s} onValue={setRange}/>
+   <PoseHud value={isCustom?{closed:s.customFold[section-1],exploded:s.customExplode[section-1]}:section===4?s.inspectPose:s} onValue={setRange}/>
    <button type="button" className="pose-action shuffle-action" data-control="shuffle" aria-label="Randomize finishes and lighting" onClick={shuffle}><Glyph name="sparkle" size={29}/></button>
    <button type="button" className="knife-step next" aria-label="Next model"
     disabled={!uiReady} onClick={()=>stepKnife(1)}><Glyph name="right" size={44}/></button>
@@ -164,7 +164,7 @@ export default function Experience(){
     </button>)}
    </nav>
   </footer>
-  <ParticleReveal model={selected} ready={uiReady}/>
+  <div className="autoplay-reel" aria-hidden="true">{KNIVES.map((id,i)=><span key={id} data-reel-state={i<selected?'played':i===selected?'current':'waiting'}><i/></span>)}</div>
   <RingCursor/>
   <span className="sr-only" role="status" aria-live="polite">{KNIVES[selected]} — {CHAPTERS[section]}</span>
   {!error&&<div className="loading" data-complete={uiReady} aria-hidden={uiReady}>

@@ -97,7 +97,8 @@ export class MeshDetail {
   }
   this.active=wanted;
  }
- private async prepare() {
+ async prepare(required=false) {
+  if(!this.file||this.disposed||this.refined.length)return;
   this.busy=true;
   const batch=new Map<Slot,BufferGeometry>();
   let accepted=false;
@@ -116,6 +117,7 @@ export class MeshDetail {
    for (const [slot,geometry] of batch) {slot.detail=geometry; this.refined.push(slot);}
    accepted=true;
   } catch(error) {
+   if(required)throw error;
    if (!this.disposed) {this.retryAt=performance.now()+12000; console.warn('Model refinement deferred.',error);}
   } finally {
    if (!accepted) for (const geometry of batch.values()) geometry.dispose();

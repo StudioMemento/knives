@@ -14,7 +14,7 @@ function luminous(ink:THREE.Color){
 export const FLOOR_FADE_END=10;
 
 // A rig is photographed only on its first selection. All five products share its filtered environment.
-export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
+export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) {
  const generator = new THREE.PMREMGenerator(renderer);
  const cache = new Map<LightPreset,THREE.WebGLRenderTarget>();
  function texture(id:LightPreset) {
@@ -58,7 +58,6 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
     card.rotateZ(box.roll ?? 0);
     studio.add(card);
    }
-   const size=matchMedia('(pointer:coarse)').matches?128:256;
    const maxSigma=18*Math.PI/(6*size);
    const target=generator.fromScene(studio,Math.min(setup.blur,maxSigma),.1,60,{size});
    cache.set(id,target);
@@ -69,7 +68,7 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer) {
    materials.forEach(material=>material.dispose());
   }
  }
- return {texture,dispose(){for(const target of cache.values())target.dispose();generator.dispose();}};
+ return {texture,target(id:LightPreset){texture(id);return cache.get(id)!;},dispose(){for(const target of cache.values())target.dispose();generator.dispose();}};
 }
 
 /** A physical annular slot, in the same XZ coordinates as the orbiting products. */
@@ -90,7 +89,7 @@ export function createLightStage(frontLayer=3){
     float enclosure=exp(-radius*radius/170.);
     float azimuth=atan(ground.x,-ground.y);
     float pools=exp(-d*d*.95)*pow(max(0.,.5+.5*cos(azimuth*5.)),8.);
-    float groove=1.-smoothstep(.044,.088,abs(d));
+    float groove=(1.-smoothstep(.044-foot,.088+foot,abs(d)))*mix(1.,.28,detailFocus);
     vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure-.20*pools)*(1.-.6*groove);
     vec2 wash=(ground-vec2(-3.2,1.4))*vec2(.55,.20);
     graphite+=vec3(.004,.005,.006)*exp(-dot(wash,wash));
@@ -102,7 +101,7 @@ export function createLightStage(frontLayer=3){
  // No overlapping annuli compete for depth at grazing angles.
  const profile=[[0,0],[r-.095,0],[r-.064,-.006],[r-.047,-.019],
   [r+.047,-.019],[r+.064,-.006],[r+.095,0],[12,0],[48,0]];
- const ground=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),384),floor);
+ const ground=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),512),floor);
  ground.renderOrder=1;group.add(ground);
  const lamps:Array<THREE.PointLight>=[];
  for(let i=0;i<8;i++){

@@ -17,7 +17,7 @@ export function productArea(aspect:number):ScreenRect{
  return [.5-halfWidth,.20,.5+halfWidth,.80];
 }
 
-const envelopes=outlines as Record<string,{assembled:number[];blade:number[];folded:number[]}>;
+const envelopes=outlines as Record<string,{assembled:number[];blade:number[];folded:number[];exploded:number[]}>;
 type Prepared={positions:Float32Array; focus:Vector3; pitch:number; yaw:number};
 const cached=new WeakMap<ModelMeta,Map<number,Prepared>>();
 function prepare(meta:ModelMeta,chapter:number){
@@ -25,9 +25,9 @@ function prepare(meta:ModelMeta,chapter:number){
  if(!byChapter){byChapter=new Map();cached.set(meta,byChapter);}
  const previous=byChapter.get(chapter);
  if(previous)return previous;
- const pitch=[.12,.13,.36,1.12,0][chapter],yaw=[-.12,-.09,-.30,-.09,0][chapter];
- const part=chapter===1?'blade':chapter===2||chapter===3?'folded':'assembled';
- const focus=new Vector3(...meta.focusPoints[part==='folded'?'handle':part]);
+ const pitch=[.12,.13,.36,.83,0][chapter],yaw=[-.12,-.09,-.30,-.09,0][chapter];
+ const part=chapter===1?'blade':chapter===2?'folded':chapter===3?'exploded':'assembled';
+ const focus=new Vector3(...meta.focusPoints[part==='folded'?'handle':part==='exploded'?'assembled':part]);
  const points=envelopes[meta.id][part],positions=new Float32Array(points.length);
  const q=presentation(pitch,yaw,0),p=new Vector3();
  for(let i=0;i<points.length;i+=3){
@@ -58,7 +58,9 @@ function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,por
   const mid=(lo+hi)/2,fit=measure(mid);
   if(fit.sx<fit.sy)lo=mid;else hi=mid;
  }
- let roll=chapter===4&&!portrait?0:(lo+hi)/2;
+ let roll=(lo+hi)/2;
+ if(chapter===3)roll=clamp(roll,portrait?.75:.23,portrait?1.14:.56);
+ if(chapter===4)roll=0;
  let fit=measure(roll);
  // A folded outline can lean relative to its own long axis. Some need a few
  // degrees beyond horizontal or vertical to occupy both sides of the frame.
@@ -71,7 +73,7 @@ function fittedShot(meta:ModelMeta,chapter:number,width:number,height:number,por
  }
  const scale=Math.min(fit.sx,fit.sy);
  const x=(left+right-scale*(fit.xLow+fit.xHigh))/2,y=(bottom+top-scale*(fit.yLow+fit.yHigh))/2;
- return {position:new Vector3(x,y,0),rotation:presentation(pitch,yaw,roll),scale,focus,closed:chapter===2||chapter===3?1:0};
+ return {position:new Vector3(x,y,0),rotation:presentation(pitch,yaw,roll),scale,focus,closed:chapter===2?1:0};
 }
 
 export const HERO_DIAGONAL=.90;
@@ -112,7 +114,10 @@ export function stageFrame(meta:ModelMeta,width:number,height:number):Frame{
  return frame;
 }
 export function chapterFrame(chapter:number,meta:ModelMeta,hero:Frame,width:number,height:number,portrait:boolean,rect=productArea(width/height)){
- return chapter===0||chapter===5?hero:fittedShot(meta,chapter,width,height,portrait,rect);
+ if(chapter===0||chapter===5)return hero;
+ const inset=(1-HERO_DIAGONAL)/2;
+ const area:ScreenRect=chapter===4?[inset,.045,1-inset,.955]:chapter===3?[inset,rect[1],1-inset,rect[3]]:rect;
+ return fittedShot(meta,chapter,width,height,portrait,area);
 }
 const idleAngles=new Euler();
 export function livingPose(time:number,reduced:boolean,out=new Quaternion()){

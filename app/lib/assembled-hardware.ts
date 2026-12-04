@@ -67,6 +67,11 @@ export class AssembledHardware {
   if (batch) {batch.layers.mask=this.parts[0].layers.mask;batch.visible=true;}
   for (const part of this.parts) part.visible=!batch;
  }
+ async warm(detail:boolean){
+  this.update(true,detail);
+  while(this.pending&&!this.disposed)await new Promise(resolve=>window.setTimeout(resolve,8));
+  if(!this.disposed)this.update(true,detail);
+ }
  syncLayers() {if (this.active) this.active.layers.mask=this.parts[0].layers.mask;}
  dispose() {
   this.disposed=true;

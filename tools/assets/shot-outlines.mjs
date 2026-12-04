@@ -4,9 +4,9 @@ import {AnimationMixer, LoopOnce, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {ConvexHull} from 'three/addons/math/ConvexHull.js';
-import {createExplosion,sampleExplosion} from '../../app/lib/explosion.ts';
+import {createExplosion,sampleExplosion,compactExplosion} from '../../app/lib/explosion.ts';
 
-const manifest=JSON.parse(readFileSync('public/models/v48/manifest.json','utf8'));
+const manifest=JSON.parse(readFileSync('public/models/v75/manifest.json','utf8'));
 const outlines={};
 for (const model of manifest.models) {
   const data=readFileSync('public'+model.url);
@@ -16,10 +16,12 @@ for (const model of manifest.models) {
   const action=mixer.clipAction(animations.find(clip=>clip.name===model.motion.openCloseClip));
   action.setLoop(LoopOnce,1);action.clampWhenFinished=true;action.play();action.paused=true;
   const parts=createExplosion(scene,animations.find(clip=>clip.name===model.motion.explodeClip),model.motion.explodePeakTime);
-  function outline(closed,onlyBlade=false) {
+  scene.updateMatrixWorld(true);
+  const spread=compactExplosion(parts,model.bounds.size[0]);
+  function outline(closed,onlyBlade=false,exploded=false) {
     action.time=closed?model.motion.closedTime:0;
     mixer.update(0);
-    sampleExplosion(parts,0);
+    sampleExplosion(parts,exploded?spread:0);
     scene.updateMatrixWorld(true);
     const points=new Map();
     scene.traverse(mesh=>{
@@ -43,6 +45,6 @@ for (const model of manifest.models) {
     }
     return [...vertices].flatMap(point=>point.toArray());
   }
-  outlines[model.id]={assembled:outline(false),blade:outline(false,true),folded:outline(true)};
+  outlines[model.id]={assembled:outline(false),blade:outline(false,true),folded:outline(true),exploded:outline(false,false,true)};
 }
 writeFileSync('app/lib/shot-outlines.json',JSON.stringify(outlines)+'\n');
