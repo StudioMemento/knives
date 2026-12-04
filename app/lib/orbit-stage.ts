@@ -47,5 +47,6 @@ export function placeProduct(group:Object3D,camera:PerspectiveCamera,offset:Vect
  const m=camera.projectionMatrix.elements;
  focus.set((x+m[8])*depth/m[0],(y+m[9])*depth/m[5],-depth).applyMatrix4(camera.matrixWorld);
  group.position.copy(focus).sub(offset);
- group.updateMatrixWorld(true);
+ // The scene traversal updates the children once when the product actually draws.
+ group.updateWorldMatrix(true,false);
 }

@@ -13,6 +13,24 @@ function luminous(ink:THREE.Color){
 }
 export const FLOOR_FADE_END=10;
 
+// The compact atlas integrates the key, rim and fill as broad HDR sources at capture time.
+// Solid angle sets radiance so a small softbox can still leave a bright edge on polished metal.
+function capturedLamps(id:LightPreset){
+ const preset=LIGHT_PRESETS[id],up=new THREE.Vector3(0,1,0);
+ const panels:StudioEnvironment['cards'][number][]=[];
+ const add=(position:readonly number[],color:string,irradiance:number,width:number,height:number)=>{
+  if(irradiance<=0)return;
+  const at=new THREE.Vector3().fromArray(position).normalize().applyAxisAngle(up,-preset.environment.yaw).multiplyScalar(5);
+  panels.push({position:[at.x,at.y,at.z],size:[width*5,height*5],color,output:irradiance/(width*height)});
+ };
+ const distanceSq=(p:readonly number[])=>p.reduce((sum,c)=>sum+c*c,0);
+ const key=preset.key,aperture=.17+.25*key.softness;
+ add(key.position,key.color,1.3*key.power/distanceSq(key.position),aperture,aperture*.82);
+ if('point' in preset)add(preset.point.position,preset.point.color,1.3*preset.point.intensity/distanceSq(preset.point.position),.19,.19);
+ add(preset.rim.direction,preset.rim.color,.95*preset.rim.intensity,.24,.64);
+ return panels;
+}
+
 // A rig is photographed only on its first selection. All five products share its filtered environment.
 export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) {
  const generator = new THREE.PMREMGenerator(renderer);
@@ -23,6 +41,11 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
   const setup:StudioEnvironment = LIGHT_PRESETS[id].environment;
   const studio = new THREE.Scene();
   studio.background = new THREE.Color(setup.background).lerp(new THREE.Color(.045,.050,.060),id==='studio'?.68:.27);
+  const compact=size===128;
+  if(compact){
+   const fill=LIGHT_PRESETS[id].fill;
+   studio.background.add(new THREE.Color(fill.sky).multiplyScalar(fill.intensity*.18));
+  }
   const plane = new THREE.PlaneGeometry();
   const materials:THREE.Material[] = [];
   let dome:THREE.SphereGeometry|undefined;
@@ -40,7 +63,7 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
     const surface=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide});
     materials.push(surface);studio.add(new THREE.Mesh(dome,surface));
    }
-   for(const box of setup.cards) {
+   for(const box of (compact?[...setup.cards,...capturedLamps(id)]:setup.cards)) {
     const material=new THREE.ShaderMaterial({
      uniforms:{radiance:{value:new THREE.Color(box.color).multiplyScalar(box.output)}},
      vertexShader:'varying vec2 panelUV;void main(){panelUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -72,24 +95,24 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
 }
 
 /** A physical annular slot, in the same XZ coordinates as the orbiting products. */
-export function createLightStage(frontLayer=3){
+export function createLightStage(frontLayer=3,studioOnly=false){
  const group=new THREE.Group(),r=RAIL.radius;
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
  const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
- const power={value:1},detailFocus={value:0};
+ const power={value:1};
  const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:true,side:THREE.DoubleSide,
-  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,detailFocus},
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power},
   vertexShader:'varying vec2 ground;void main(){ground=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power,detailFocus;
+  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power;
    void main(){
     float radius=length(ground),d=radius-ringRadius,foot=max(fwidth(d),.0005);
-    float sigma=sqrt(.00021+.52*foot*foot+.0025*detailFocus);
-    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma)*mix(1.,.34,detailFocus);
+    float sigma=sqrt(.00021+.52*foot*foot);
+    float stripe=exp(-.5*d*d/(sigma*sigma))*min(1.,.019/sigma);
     float spill=exp(-abs(d)*9.)*.083+exp(-abs(d)*2.8)*.031;
     float enclosure=exp(-radius*radius/170.);
     float azimuth=atan(ground.x,-ground.y);
     float pools=exp(-d*d*.95)*pow(max(0.,.5+.5*cos(azimuth*5.)),8.);
-    float groove=(1.-smoothstep(.044-foot,.088+foot,abs(d)))*mix(1.,.28,detailFocus);
+    float groove=(1.-smoothstep(.044-foot,.088+foot,abs(d)));
     vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure-.20*pools)*(1.-.6*groove);
     vec2 wash=(ground-vec2(-3.2,1.4))*vec2(.55,.20);
     graphite+=vec3(.004,.005,.006)*exp(-dot(wash,wash));
@@ -103,6 +126,20 @@ export function createLightStage(frontLayer=3){
   [r+.047,-.019],[r+.064,-.006],[r+.095,0],[12,0],[48,0]];
  const ground=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),512),floor);
  ground.renderOrder=1;group.add(ground);
+ const live=studioOnly?null:createStudioLights(group,frontLayer,r);
+ const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();
+ function setPreset(id:LightPreset){power.value=LIGHT_PRESETS[id].ringLight;live?.setPreset(id);}
+ setPreset('studio');
+ return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>live?.shadowReady()??false,
+  update(index:number,dt:number,hero?:THREE.Vector3){
+   live?.aim(hero);
+   luminous(target.set(STAGE_COLORS[KNIVES[index]]));lightColor.lerp(target,1-Math.exp(-4*dt));
+   ringTint.copy(lightColor);live?.tint(ringTint);return ringTint.getHex();
+  },dispose(){ground.geometry.dispose();floor.dispose();live?.dispose();}};
+}
+
+// Desktop lights follow the framing point. Compact devices use the six resident studio environments.
+function createStudioLights(group:THREE.Group,frontLayer:number,r:number){
  const lamps:Array<THREE.PointLight>=[];
  for(let i=0;i<8;i++){
   const a=2*Math.PI*i/8,light=new THREE.PointLight(STAGE_COLORS.HYPER,3.6,10,2);
@@ -125,11 +162,8 @@ export function createLightStage(frontLayer=3){
  group.add(spot,spot.target,point,fill,rim,rim.target);
  const aim=new THREE.Vector3(),worldAim=new THREE.Vector3();
  const mounts=new Map<THREE.Object3D,THREE.Vector3>();
- const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();
-
  function setPreset(id:LightPreset) {
   const preset=LIGHT_PRESETS[id];
-  power.value=preset.ringLight;
   const cards=preset.environment.cards;
   keyCard.position.fromArray(cards[0].position);keyCard.color.set(cards[0].color);keyCard.width=cards[0].size[0];keyCard.height=cards[0].size[1];
   keyCard.intensity=cards[0].output*.40;const edge=cards[cards.length-1];
@@ -148,22 +182,18 @@ export function createLightStage(frontLayer=3){
   for(const light of [spot,point,keyCard,edgeCard,rim])mounts.set(light,light.position.clone());
   for(const lamp of lamps)lamp.intensity=3.6*preset.ringLight;
  }
- setPreset('studio');
- return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>Boolean(spot.shadow.map),update(index:number,dt:number,hero?:THREE.Vector3,macroWeight=0){
-  detailFocus.value=macroWeight;
-  aim.set(hero?.x??0,hero?.y??.35,hero?.z??0).sub(group.position);spot.target.position.copy(aim);
+ const previousAim=new THREE.Vector3(Infinity,Infinity,Infinity);
+ return {setPreset(id:LightPreset){setPreset(id);previousAim.x=Infinity;},shadowReady:()=>Boolean(spot.shadow.map),
+  aim(hero?:THREE.Vector3){
+  aim.set(hero?.x??0,hero?.y??.35,hero?.z??0).sub(group.position);if(previousAim.equals(aim))return;
+  previousAim.copy(aim);spot.target.position.copy(aim);
   if(hero){
    // Aim the softboxes at the active framing point on the central platform.
    for(const [light,offset] of mounts)light.position.copy(offset).add(aim);
    rim.target.position.copy(aim);group.updateMatrixWorld(true);
   }
   worldAim.copy(aim).add(group.position);keyCard.lookAt(worldAim);edgeCard.lookAt(worldAim);
-  luminous(target.set(STAGE_COLORS[KNIVES[index]]));lightColor.lerp(target,1-Math.exp(-4*dt));
-  ringTint.copy(lightColor);
-  lamps.forEach(lamp=>lamp.color.copy(lightColor));return lightColor.getHex();
- },dispose(){
-  group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});
-  floor.dispose();
+ },tint(colour:THREE.Color){for(const lamp of lamps)lamp.color.copy(colour);},dispose(){
   lamps.forEach(l=>l.dispose());point.dispose();spot.dispose();rim.dispose();fill.dispose();keyCard.dispose();edgeCard.dispose();
  }};
 }

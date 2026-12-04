@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {gunzipSync} from 'node:zlib';
+import {createLightStage} from '../app/lib/lighting.ts';
+import {LIGHT_ORDER,LIGHT_PRESETS} from '../app/lib/light-presets.ts';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Euler,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three';
@@ -11,6 +14,18 @@ import {RAIL} from '../app/lib/choreography.ts';
 import {shuffleConfiguration} from '../app/lib/shuffle.ts';
 import {MeshDetail} from '../app/lib/mesh-detail.ts';
 import {shadeSurfaces} from '../tools/assets/v74/normals.mjs';
+
+// The compact profile lights every surface from one of six valid prefiltered atlases.
+const compactStage=createLightStage(3,true);const lights=[];
+compactStage.group.traverse(o=>{if(o.isLight)lights.push(o);});assert.equal(lights.length,0);
+for(const preset of LIGHT_ORDER){
+ compactStage.setPreset(preset);assert.equal(compactStage.power,LIGHT_PRESETS[preset].ringLight);
+ for(const [version,size] of [['v79',128],['v78',256]]){
+  const packed=gunzipSync(await readFile(`public/studio/${version}/${size}/${preset}.bin`));
+  assert.equal(packed.length,3*size*4*size*6,'RGB half float atlas size');
+ }
+}
+compactStage.dispose();console.log('PASS — six compact HDR studios, no live lights and twelve validated HDR atlases');
 
 const eye=new PerspectiveCamera(34,1,.05,80),model=new Group(),focus=new Vector3();
 for(const aspect of [.46,.75,1,1.66,2.4,3.55]){

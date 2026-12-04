@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {Texture} from 'three';
 import {CATALOGUE,SURFACES} from '../app/lib/catalogue.ts';
-import {MaterialBinding,materialPaths} from '../app/lib/materials.ts';
+import {MaterialBinding,materialPaths,TextureBank} from '../app/lib/materials.ts';
 import {parseGlb} from '../tools/assets/v48/glb.mjs';
 
 const manifest=JSON.parse(fs.readFileSync('public/models/v73/manifest.json'));
@@ -51,20 +51,28 @@ for(const tier of ['compact','full']){
  assert.deepEqual(mapped,runtimeMaps);console.log('PASS — '+tier+' catalogue covers all '+mapped.size+' resident maps');
 }
 
-// Force the previous selection to finish last. The final material has to keep the new set intact.
-const unblock=[];const counts=new Map();
-const bank={acquire(url){
- let resolve;const texture=new Promise(done=>{resolve=done;});
- unblock.push(()=>{const t=new Texture();t.name=url;resolve(t);});
- counts.set(url,(counts.get(url)||0)+1);
- return {texture,release(){counts.set(url,counts.get(url)-1);}};
-}};
-const binding=new MaterialBinding('HYPER','blade',bank);
-const first=binding.select({color:0,style:1},'web'),previous=unblock.splice(0);
-const second=binding.select({color:1,style:5},'web');unblock.splice(0).forEach(f=>f());await second;
-previous.forEach(f=>f());await first;
-assert.ok(binding.material.map.name.endsWith('C02_BaseColor.webp')&&binding.material.normalMap.name.endsWith('S06_NormalGL.webp'));
-assert.ok(binding.material.metalnessMap===binding.material.roughnessMap&&binding.material.aoMap===null);
-assert.equal(binding.material.anisotropy,.27);
-binding.dispose();assert.ok([...counts.values()].every(n=>n===0));
-console.log('PASS — out-of-order texture requests and GPU lease cleanup');
+// A tap may be followed by another before any microtask or draw. Both bindings must be immediately visible.
+const bank=new TextureBank(),owned=[];
+for(const name of runtimeMaps){const t=new Texture();t.name=name;bank.add(t);owned.push(t);}
+let released=0;for(const t of owned)t.addEventListener('dispose',()=>released++);
+for(const compact of [false,true])for(const {id} of manifest.models)for(const role of SURFACES){
+ const binding=new MaterialBinding(id,role,bank,compact);binding.prepare();
+ for(let color=0;color<6;color++)for(let style=0;style<6;style++){
+  const finish={color,style},paths=materialPaths(id,role,finish,'web');binding.select(finish,'web');
+  assert.equal(binding.material.map,bank.get(paths.base));assert.equal(binding.material.normalMap,bank.get(paths.normal));
+  assert.equal(binding.material.metalnessMap,binding.material.roughnessMap);
+  if(compact)assert.equal(binding.material.transmission,0);
+ }
+ if(id==='HYPER'&&role==='blade'){
+  binding.select({color:0,style:1},'web');binding.select({color:1,style:5},'web');
+  assert.ok(binding.material.map.name.endsWith('C02_BaseColor.webp')&&binding.material.normalMap.name.endsWith('S06_NormalGL.webp'));
+  assert.equal(binding.material.anisotropy,.27);
+ }
+ if(id==='TRIS'&&role==='metals'){
+  const fitting=binding.forPart('TRIS__pivot_R__low');assert.equal(fitting.transmission,0);
+  assert.notEqual(fitting,binding.forPart('TRIS__clip_back__low'));
+ }
+ binding.dispose();
+}
+assert.equal(released,0);bank.dispose();assert.equal(released,owned.length);
+console.log('PASS — 540 synchronous presets on each profile, last tap wins, resident textures disposed once');

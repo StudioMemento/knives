@@ -6,7 +6,7 @@ import {Matrix4,Mesh,MeshPhysicalMaterial,Vector3,AnimationMixer,LoopOnce} from 
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MeshDetail,addStockCoordinates} from '../app/lib/mesh-detail.ts';
-import {AssembledHardware} from '../app/lib/assembled-hardware.ts';
+import {AssembledHardware,ProductBatches} from '../app/lib/assembled-hardware.ts';
 import {createExplosion,sampleExplosion} from '../app/lib/explosion.ts';
 
 globalThis.window={setTimeout,clearTimeout};
@@ -74,7 +74,7 @@ for(const meta of manifest.models){
   for(let i=0;i<c.tracks.length;i++){assert.equal(next.tracks[i].name,c.tracks[i].name);assert.deepEqual(next.tracks[i].times,c.tracks[i].times);assert.deepEqual(next.tracks[i].values,c.tracks[i].values);}}
  let allowLoad,requests=0;
  const lod=new MeshDetail(meta.detail,url=>{requests++;return new Promise(resolve=>{allowLoad=()=>resolve(parse(url));});});
- const base=new Map(),bound=new Map(),mirrors=new Map(),shared=new Map();let angle=0;
+ const base=new Map(),bound=new Map(),shared=new Map();let angle=0;
  stage.scene.updateMatrixWorld(true);
  const toRoot=stage.scene.matrixWorld.clone().invert();
  for(const m of meshes){
@@ -82,9 +82,7 @@ for(const meta of manifest.models){
   addStockCoordinates(m.geometry,rest);m.userData.surface=m.userData.materialRole;
   const key=m.userData.surface==='metals'&&meta.id==='TRIS'&&m.name.includes('__clip_back__')?'transmitting':m.userData.surface;
   if(!shared.has(key))shared.set(key,new MeshPhysicalMaterial({transmission:key==='transmitting'?.5:0}));m.material=shared.get(key);
-  const mirror=m.userData.surface==='metals'?undefined:new Mesh(m.geometry);
-  if(mirror)mirrors.set(m.name,mirror);
-  lod.register(m,rest,mirror);
+  lod.register(m,rest);
   assert.ok(!m.geometry.hasAttribute('uv1'));angle=Math.max(angle,geometryCheck(original.get(m.name).geometry,m.geometry,false));
  }
  const hardware=new AssembledHardware(stage.scene,meshes);
@@ -110,7 +108,7 @@ for(const meta of manifest.models){
  assert.equal(sum(meshes),meta.inspectionTriangles);assert.equal(requests,1);
  for(const m of meshes){const g=m.geometry,rest=bound.get(m.name),stock=g.attributes.stock;angle=Math.max(angle,geometryCheck(original.get(m.name).geometry,g,true));
   for(let i=0;i<stock.count;i+=41){pos.fromBufferAttribute(g.attributes.position,i).applyMatrix4(rest).multiplyScalar(1000);assert.ok(pos.distanceTo(new Vector3().fromBufferAttribute(stock,i))<.00003);}
-  if(mirrors.has(m.name))assert.equal(mirrors.get(m.name).geometry,g);
+  assert.ok(g.boundingBox&&g.boundingSphere,'Warm picking bounds');
  }
  open.time=0;mixer.update(0);sampleExplosion(parts,0);stage.scene.updateMatrixWorld(true);assert.equal(await batchCheck(true),draws);
  for(let i=0;i<3;i++){lod.update(false,performance.now());assert.ok(meshes.every(m=>m.geometry===base.get(m.name)));lod.update(true,performance.now());assert.equal(sum(meshes),meta.inspectionTriangles);}
@@ -132,5 +130,27 @@ for(const meta of manifest.models){
   await until(()=>{retry.update(true,later);return retry.active;},'Optional geometry did not recover');
   assert.equal(attempts,2);assert.equal(sum(meshes),meta.inspectionTriangles);retry.dispose();
  }
- hardware.dispose();lod.dispose();
+ hardware.dispose();
+ if(meta.id==='TRIS'){
+  open.time=0;mixer.update(0);sampleExplosion(parts,0);stage.scene.updateMatrixWorld(true);
+  for(const m of meshes){m.visible=true;m.material.transmission=0;}
+  const panels=new ProductBatches(stage.scene,meshes,true);
+  for(const detail of [false,true]){
+   lod.update(detail,performance.now());await panels.warm(detail);
+   for(const [fold,spread] of [[0,0],[.4,0],[.3,.52],[1,1],[0,1]]){
+    open.time=meta.motion.closedTime*fold;mixer.update(0);sampleExplosion(parts,spread);panels.update(!fold&&!spread,detail);stage.scene.updateMatrixWorld(true);
+    const visible=[];stage.scene.traverseVisible(n=>{if(n instanceof Mesh)visible.push(n);});assert.equal(sum(visible),sum(meshes));
+    assert.ok(panels.drawSavings>=38,'Both rigid panels must batch in every pose');
+    for(const side of ['L','R']){
+     const group=meshes.filter(m=>m.name.startsWith('TRIS__handle_'+side+'_'));
+     const anchor=group.find(m=>m.name==='TRIS__handle_'+side+'__low');
+     const motion=anchor.matrixWorld.clone().multiply(bound.get(anchor.name).clone().invert());
+     for(const m of group){const predicted=motion.clone().multiply(bound.get(m.name));
+      assert.ok(m.matrixWorld.elements.every((v,i)=>Math.abs(v-predicted.elements[i])<2e-6),'Rigidity of '+m.name);}
+    }
+   }
+  }
+  panels.dispose();console.log('PASS — both TRIS panels follow their original parts through fold and explosion at both LODs');
+ }
+ lod.dispose();
 }

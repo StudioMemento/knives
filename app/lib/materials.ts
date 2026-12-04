@@ -8,22 +8,26 @@ import type {Finish,Surface,KNIVES} from './state';
 
 type Knife=typeof KNIVES[number];
 export type TextureLevel='lo'|'web';
-type Lease={texture:Promise<THREE.Texture>;release:()=>void};
 type Override={optics?:boolean;direction?:boolean};
 const overridePairs:Record<string,Override>=overrides;
 const numberId=(value:number)=>String(value+1).padStart(2,'0');
 
+const metalTints:Record<Knife,string[]>={HYPER:['#e8eef5','#f5f5f8','#e6e9ec','#fff8ee','#e1e4e6','#e9ecf4'],
+    QUAD:['#fff8ea','#fffcf8','#ffd5a7','#ffdb93','#f1f3ff','#fff1d2'],EDGE:['#f0f3ff','#f2f4f4','#e0e6ea','#dddfe2','#f1eeee','#f7fcff'],
+    VERTEX:['#e6e9ff','#fff8ff','#e1f3ef','#eff0ff','#edfaff','#ececf6'],TRIS:['#f3f5f6','#fff6e8','#e6e9ec','#ffe8cb','#faffff','#e8f4fa']};
+const white=new THREE.Color(1,1,1);
+
 // The collection owns the maps. A selection only rebinds textures already on the GPU.
 export class TextureBank {
- private readonly maps=new Map<string,Promise<THREE.Texture>>();
- private readonly textures=new Set<THREE.Texture>();
- add(texture:THREE.Texture){this.maps.set(texture.name,Promise.resolve(texture));this.textures.add(texture);}
- acquire(url:string):Lease{
+ private readonly maps=new Map<string,THREE.Texture>();
+ add(texture:THREE.Texture){this.maps.set(texture.name,texture);}
+ get(url:string){
   const texture=this.maps.get(url);
   if(!texture)throw Error('The finish catalogue is incomplete: '+url);
-  return {texture,release:()=>{}};
+  return texture;
  }
- dispose(){for(const texture of this.textures)texture.dispose();this.textures.clear();this.maps.clear();}
+ dispose(){for(const texture of this.maps.values())texture.dispose();this.maps.clear();}
+
 }
 
 export function materialPaths(knife:Knife,role:Surface,finish:Finish,level:TextureLevel,flat?:Override){
@@ -47,8 +51,8 @@ export class MaterialBinding {
  readonly material:THREE.MeshPhysicalMaterial;
  readonly renderMaterials:THREE.MeshPhysicalMaterial[];
  private readonly hardware:THREE.MeshPhysicalMaterial|null;
- private leases:Lease[]=[];
- private generation=0;
+ private readonly webPresets:ReturnType<MaterialBinding['resolve']>[]=[];
+ private readonly studioOnly:boolean;
  private lift={value:0};
  private scattering={value:0};
  private useFilmSubstrate={value:1};
@@ -56,12 +60,13 @@ export class MaterialBinding {
  private readonly detail={
   plateAxis:{value:new THREE.Vector3()},edgeLift:{value:.84},finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
   finishTint:{value:new THREE.Color(1,1,1)},microKind:{value:0},microStrength:{value:0},microSeed:{value:0},
-  grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},
+  etchRelief:{value:0},grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},
  };
  private readonly knife:Knife;
  private readonly role:Surface;
  private readonly textures:TextureBank;
- constructor(knife:Knife,role:Surface,textures:TextureBank){
+ constructor(knife:Knife,role:Surface,textures:TextureBank,studioOnly=false){
+  this.studioOnly=studioOnly;
   this.knife=knife;this.role=role;this.textures=textures;this.detail.edgeLift.value=role==='blade'?.32:.84;
   this.material=new THREE.MeshPhysicalMaterial({
    name:knife+'_'+role.toUpperCase(),color:0xffffff,roughness:1,metalness:1,
@@ -76,20 +81,34 @@ export class MaterialBinding {
     // Keep broad panels on the same reflection plane across split vertices. The raised edges retain their normals.
     objectNormal=normalize(mix(objectNormal,sign(alignment)*plateAxis,.97*smoothstep(.954,.988,abs(alignment))));
    `).replace('#include <begin_vertex>','#include <begin_vertex>\n vStock=stock;');
-   shader.fragmentShader=gBufferHeader+surfaceHeader+shader.fragmentShader;
-   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   shader.fragmentShader=(studioOnly?'':gBufferHeader)+surfaceHeader+shader.fragmentShader;
+   if(!studioOnly)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     #include <opaque_fragment>
     surfaceData=vec4(packSurfaceNormal(normal),clamp(roughnessFactor,0.,1.),clamp(metalnessFactor,0.,1.));`);
+   if(studioOnly)shader.fragmentShader='uniform float etchRelief;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    #ifdef USE_ROUGHNESSMAP
+     if(etchRelief>.5){
+      // The mipmapped finish carries the ring or ladder pattern from the original surface.
+      // Recover its low-light contrast under diffuse studio illumination and keep bright glints intact.
+      float lowLight=1.-smoothstep(.15,.55,dot(outgoingLight,vec3(.2126,.7152,.0722)));
+      float relief=clamp(.85+2.25*(texelRoughness.g-.31),.60,1.16);
+      outgoingLight*=mix(1.,relief,lowLight);
+     }
+    #endif
+    #include <opaque_fragment>`);
    shader.uniforms.pbrLift=this.lift;
    shader.uniforms.pbrScatter=this.scattering;
    shader.uniforms.pbrFilmSubstrate=this.useFilmSubstrate;
-   shader.fragmentShader='uniform float edgeLift;\nuniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
+   shader.uniforms.resinTint={value:this.material.attenuationColor};
+   shader.fragmentShader='uniform vec3 resinTint;\nuniform float edgeLift;\nuniform float pbrLift;\nuniform float pbrScatter;\nuniform float pbrFilmSubstrate;\n'+shader.fragmentShader;
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     #ifdef USE_ROUGHNESSMAP
      vec3 curvature=texture2D(finishCurvature,vRoughnessMapUv).rgb*curvatureStrength;
      #ifdef USE_TRANSMISSIONMAP
       vec4 volumeData=texture2D(transmissionMap,vTransmissionMapUv);
+     #elif defined(USE_CLEARCOATMAP)
+      vec4 volumeData=texture2D(clearcoatMap,vClearcoatMapUv);
      #endif
      #ifdef USE_IRIDESCENCEMAP
       vec4 filmData=texture2D(iridescenceMap,vIridescenceMapUv);
@@ -111,9 +130,11 @@ export class MaterialBinding {
    const metallic=THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )','texelRoughness');
    const physical=THREE.ShaderChunk.lights_physical_fragment
     .replace('material.roughness += geometryRoughness;',`
-     vec3 dxNormal=dFdx(normal),dyNormal=dFdy(normal);
-     float variance=min(.12,.42*(dot(dxNormal,dxNormal)+dot(dyNormal,dyNormal)));
-     material.roughness=sqrt(material.roughness*material.roughness+variance);
+     #ifdef USE_NORMALMAP_TANGENTSPACE
+      vec3 dxNormal=dFdx(mapN),dyNormal=dFdy(mapN);
+      float variance=min(.12,.42*(dot(dxNormal,dxNormal)+dot(dyNormal,dyNormal)));
+      material.roughness=sqrt(material.roughness*material.roughness+variance);
+     #endif
      material.roughness+=geometryRoughness;`)
     .replace('texture2D( clearcoatMap, vClearcoatMapUv ).x','volumeData.r')
     .replace('texture2D( iridescenceMap, vIridescenceMapUv ).r','filmData.r')
@@ -134,15 +155,22 @@ export class MaterialBinding {
      mapN=normalize(vec3(mapN.xy/max(.25,mapN.z)+wood.xy/max(.25,wood.z)*grainMix,1.));
     }
     mapN.xy *= normalScale;`);
-   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',normalChunk+`
+   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',normalChunk+(studioOnly?'':`
     #ifdef USE_NORMALMAP_TANGENTSPACE
      float polish=curvature.b;
-     float heightMm=microHeight(vStock,polish);
+     vec2 slope=microSlope(vStock,polish);
      #ifdef USE_TRANSMISSIONMAP
       float resinSurface=volumeData.r;
-      heightMm=mix(heightMm,filteredStock(vStock*(8.4+volumeStyle))* (.00075+.0002*volumeStyle),resinSurface);
+      slope=mix(slope,filteredSlope(vStock*(8.4+volumeStyle))* (.00075+.0002*volumeStyle),resinSurface);
      #endif
-     normal=microNormal(-vViewPosition,normal,heightMm);
+     normal=microNormal(-vViewPosition,normal,slope);
+    #endif`));
+   if(studioOnly)shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    #ifdef USE_ROUGHNESSMAP
+     float cavity=mix(1.,texelRoughness.r,.75);
+     reflectedLight.indirectDiffuse*=cavity;
+     reflectedLight.indirectSpecular*=computeSpecularOcclusion(saturate(dot(geometryNormal,geometryViewDir)),cavity,material.roughness);
     #endif`);
    shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_fragment>',`
     #ifdef USE_CLEARCOATMAP
@@ -151,6 +179,14 @@ export class MaterialBinding {
      totalDiffuse+=pbrScatter*optical.b*(0.25+0.75*rim)*(reflectedLight.indirectDiffuse+0.3*reflectedLight.directDiffuse);
     #endif
     ${transmission}
+    #if defined(USE_CLEARCOATMAP) && defined(ENVMAP_TYPE_CUBE_UV) && !defined(USE_TRANSMISSIONMAP)
+     // Sample the captured studio through the tinted insert. The rest of the model draws once.
+     vec3 through=refract(-normalize(vViewPosition),normal,1./1.50);
+     through=transformDirectionByInverseViewMatrix(through,viewMatrix);
+     vec3 interiorLight=textureCubeUV(envMap,envMapRotation*through,clamp(.24+roughnessFactor*.55,0.,1.)).rgb*envMapIntensity;
+     float inclusion=stockNoise(vStock*vec3(.10,.30,.34)+vec3(volumeStyle*6.3,1.,2.));
+     totalDiffuse=mix(totalDiffuse,interiorLight*resinTint*(.48+.18*inclusion),optical.r*(.50+.14*optical.g));
+    #endif
     #if defined(USE_TRANSMISSIONMAP) && defined(USE_CLEARCOATMAP)
      // Refraction sees the opaque liners. The second sample is displaced along the refracted view
      // through the stock, giving inclusions parallax and depth as the product rotates.
@@ -167,7 +203,7 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> 'memento-pbr-78';
+  this.material.customProgramCacheKey=()=> studioOnly?'memento-studio-79':'memento-pbr-79';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
  }
@@ -181,22 +217,29 @@ export class MaterialBinding {
  private syncHardware(){
   if(!this.hardware)return;
   // Opaque fittings participate in the refraction prepass behind the resin insert.
-  this.hardware.copy(this.material);this.hardware.onBeforeCompile=this.material.onBeforeCompile;
-  this.hardware.customProgramCacheKey=this.material.customProgramCacheKey;
-  this.hardware.transmission=0;this.hardware.transmissionMap=null;this.hardware.thicknessMap=null;
-  this.hardware.clearcoat=0;this.hardware.clearcoatMap=null;this.hardware.needsUpdate=true;
+  const source=this.material,hardware=this.hardware;
+  const flagsChanged=!!hardware.map!==!!source.map||!!hardware.anisotropyMap!==!!source.anisotropyMap;
+  hardware.onBeforeCompile=source.onBeforeCompile;hardware.customProgramCacheKey=source.customProgramCacheKey;
+  hardware.map=source.map;hardware.normalMap=source.normalMap;
+  hardware.roughnessMap=source.roughnessMap;hardware.metalnessMap=source.metalnessMap;
+  hardware.anisotropy=source.anisotropy;hardware.anisotropyMap=source.anisotropyMap;
+  if(flagsChanged)hardware.needsUpdate=true;
  }
-
- async select(finish:Finish,level:TextureLevel){
-  const serial=++this.generation;
-  const {knife,role}=this,m=this.material;
-  const paths=materialPaths(knife,role,finish,level);
-  const slots=[paths.base,paths.normal,paths.orm,paths.optics,paths.direction,paths.curvature,paths.timber].map(url=>url?this.textures.acquire(url):null);
-  const leases=slots.filter((lease):lease is Lease=>lease!==null);
-  let applied=false;
-  try{
-   const [base,normal,orm,optics,direction,curvature,timber]=await Promise.all(slots.map(l=>l?.texture??null));
-   if(serial!==this.generation)return;
+ private resolve(finish:Finish,level:TextureLevel){
+  const paths=materialPaths(this.knife,this.role,finish,level);
+  const optional=(url:string|null)=>url?this.textures.get(url):null;
+  return {paths,base:this.textures.get(paths.base),normal:this.textures.get(paths.normal),orm:this.textures.get(paths.orm),
+   optics:optional(paths.optics),direction:optional(paths.direction),curvature:this.textures.get(paths.curvature),timber:optional(paths.timber)};
+ }
+ prepare(){
+  for(let color=0;color<6;color++)for(let style=0;style<6;style++){
+   this.webPresets[color*6+style]=this.resolve({color,style},'web');
+  }
+ }
+ select(finish:Finish,level:TextureLevel){
+   const {knife,role}=this,m=this.material;
+   const prepared=level==='web'?this.webPresets[finish.color*6+finish.style]:undefined;
+   const {paths,base,normal,orm,optics,direction,curvature,timber}=prepared??this.resolve(finish,level);
    const s=finish.style;
    const film=knife==='VERTEX'&&!(role==='handle'&&s===5);
    const resin=knife==='TRIS'&&role!=='blade';
@@ -205,30 +248,25 @@ export class MaterialBinding {
    this.detail.microKind.value=microFinishes[knife][role][s];this.detail.microSeed.value=(role==='handle'?13:5)+s*7.9;
    this.detail.microStrength.value=paths.override?0:(role==='handle'?.010:role==='metals'?.006:.005)*(this.detail.microKind.value===4?.42:1);
    this.detail.grainMix.value=timber?([.88,1.05,.72,1.38,.67,.52][s]):0;
+   this.detail.etchRelief.value=knife==='TRIS'&&role==='blade'&&s<2&&!paths.override?1:0;
    this.detail.curvatureStrength.value=paths.override?0:1;this.detail.volumeStyle.value=s;
-   const metals:Record<Knife,string[]>={HYPER:['#e8eef5','#f5f5f8','#e6e9ec','#fff8ee','#e1e4e6','#e9ecf4'],
-    QUAD:['#fff8ea','#fffcf8','#ffd5a7','#ffdb93','#f1f3ff','#fff1d2'],EDGE:['#f0f3ff','#f2f4f4','#e0e6ea','#dddfe2','#f1eeee','#f7fcff'],
-    VERTEX:['#e6e9ff','#fff8ff','#e1f3ef','#eff0ff','#edfaff','#ececf6'],TRIS:['#f3f5f6','#fff6e8','#e6e9ec','#ffe8cb','#faffff','#e8f4fa']};
-   this.detail.finishTint.value.set(role==='metals'&&!paths.override?metals[knife][s]:'#ffffff');
+   this.detail.finishTint.value.set(role==='metals'&&!paths.override?metalTints[knife][s]:'#ffffff');
    const previousFlags=[!!m.map,!!m.iridescenceMap,!!m.clearcoatMap,!!m.transmissionMap,!!m.anisotropyMap].join();
    m.anisotropy=paths.anisotropy;m.anisotropyMap=direction;
    m.map=base;m.normalMap=normal;m.roughnessMap=orm;m.metalnessMap=orm;m.aoMap=null;
    m.iridescence=film ? .87 : 0;m.iridescenceIOR=1.84;m.iridescenceThicknessRange=[70,490];
    m.iridescenceMap=film?optics:null;m.iridescenceThicknessMap=film?optics:null;
    m.clearcoat=resin ? .64 : 0;m.clearcoatMap=resin?optics:null;m.clearcoatRoughness=polishedResin ? .18 : .32;
-   m.transmission=resin?[.62,.86,.54,.66,.78,.70][s]:0;m.transmissionMap=resin?optics:null;
-   m.thickness=.012;m.thicknessMap=resin?optics:null;m.ior=1.50;m.attenuationDistance=.13;
+   m.transmission=resin&&!this.studioOnly?[.62,.86,.54,.66,.78,.70][s]:0;m.transmissionMap=resin&&!this.studioOnly?optics:null;
+   m.thickness=.012;m.thicknessMap=resin&&!this.studioOnly?optics:null;m.ior=1.50;m.attenuationDistance=.13;
    const palette=catalogue[knife][role].colors[finish.color].hex;
-   m.attenuationColor.set(resin?palette[Math.min(1,palette.length-1)]:'#ffffff').lerp(new THREE.Color(1,1,1),.47);
+   m.attenuationColor.set(resin?palette[Math.min(1,palette.length-1)]:'#ffffff').lerp(white,.47);
    this.scattering.value=resin?[.28,.15,.68,.33,.40,.22][s]:0;
    this.useFilmSubstrate.value=paths.override?0:1;
    this.lift.value=!paths.override&&knife==='HYPER'&&((role==='blade'&&s===5)||(role==='handle'&&[2,3,4].includes(s)))?1:0;
    const flags=[!!m.map,!!m.iridescenceMap,!!m.clearcoatMap,!!m.transmissionMap,!!m.anisotropyMap].join();
    if(flags!==previousFlags)m.needsUpdate=true;
    m.userData.preset=paths.base+'|'+paths.orm;this.syncHardware();
-   this.leases.forEach(l=>l.release());this.leases=leases;applied=true;
-  }catch(error){if(serial===this.generation)throw error;}
-  finally{if(!applied)leases.forEach(l=>l.release());}
  }
- dispose(){this.generation++;this.leases.forEach(l=>l.release());this.leases=[];this.material.dispose();this.hardware?.dispose();}
+ dispose(){this.webPresets.length=0;this.material.dispose();this.hardware?.dispose();}
 }

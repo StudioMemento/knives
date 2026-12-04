@@ -13,13 +13,13 @@ export class AssembledHardware {
  private scheduled?:number;
  private disposed=false;
 
- constructor(group:Object3D, meshes:Mesh[]) {
+ constructor(group:Object3D, meshes:Mesh[], surface='metals') {
   this.group=group;
   const buckets=new Map<MeshPhysicalMaterial,Mesh[]>();
   const inverse=group.matrixWorld.clone().invert();
   for (const mesh of meshes) {
    const material=mesh.material;
-   if (mesh.userData.surface!=='metals'||mesh.children.length||!(material instanceof MeshPhysicalMaterial)||material.transmission>0) continue;
+   if (mesh.userData.surface!==surface||mesh.children.length||!(material instanceof MeshPhysicalMaterial)||material.transmission>0) continue;
    if (new Matrix4().multiplyMatrices(inverse,mesh.matrixWorld).determinant()<=0) continue;
    if (!buckets.has(material)) buckets.set(material,[]);
    buckets.get(material)!.push(mesh);
@@ -48,7 +48,7 @@ export class AssembledHardware {
    this.pending=undefined;
    if (!merged) {this.cached.set(task.detail,null);return;}
    const batch=new Mesh(merged,this.parts[0].material);
-   batch.name='Assembled fittings';batch.visible=false;batch.castShadow=true;batch.receiveShadow=true;
+   batch.name='Assembled fittings';batch.visible=false;batch.castShadow=this.parts[0].castShadow;batch.receiveShadow=this.parts[0].receiveShadow;
    batch.frustumCulled=false;batch.matrixAutoUpdate=false;
    this.group.add(batch);this.cached.set(task.detail,batch);
   };
@@ -80,4 +80,24 @@ export class AssembledHardware {
   for (const batch of this.cached.values()) if (batch) {batch.removeFromParent();batch.geometry.dispose();}
   this.pending=undefined;this.cached.clear();
  }
+}
+
+// Each side of the TRIS handle has twenty surfaces with the same authored relative motion.
+// Parenting its merged geometry to that side preserves the fold and explosion transforms.
+export class ProductBatches {
+ private readonly fittings:AssembledHardware;
+ private readonly panels:AssembledHardware[]=[];
+ constructor(root:Object3D,meshes:Mesh[],mergePanels:boolean){
+  this.fittings=new AssembledHardware(root,meshes);
+  if(mergePanels)for(const side of ['L','R']){
+   const prefix='TRIS__handle_'+side+'_';
+   const parts=meshes.filter(mesh=>mesh.userData.surface==='handle'&&mesh.name.startsWith(prefix));
+   const anchor=parts.find(mesh=>mesh.name===prefix+'_low')?.parent;
+   if(anchor)this.panels.push(new AssembledHardware(anchor,parts,'handle'));
+  }
+ }
+ get drawSavings(){return this.fittings.drawSavings+this.panels.reduce((sum,p)=>sum+p.drawSavings,0);}
+ update(assembled:boolean,detail:boolean){this.fittings.update(assembled,detail);for(const p of this.panels)p.update(true,detail);}
+ async warm(detail:boolean){await Promise.all([this.fittings.warm(detail),...this.panels.map(p=>p.warm(detail))]);}
+ dispose(){this.fittings.dispose();for(const p of this.panels)p.dispose();}
 }

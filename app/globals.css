@@ -119,15 +119,15 @@ h1,h2,h3,p{margin:0}
 .config-swatch {position:relative;display:block;width:100%;aspect-ratio:1;background:currentColor}
 .config-finish,.config-finish .sample {clip-path:polygon(22% 0,100% 0,100% 78%,78% 100%,0 100%,0 22%)}
 
-.bottom-veil {position:absolute;z-index:1;inset:auto 0 0;height:min(27dvh,245px);pointer-events:none}
-.bottom-veil i {position:absolute;inset:0;backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));
- mask-image:linear-gradient(to bottom,transparent var(--start),black var(--end));
- -webkit-mask-image:linear-gradient(to bottom,transparent var(--start),black var(--end))}
-.bottom-veil i:nth-child(1){--blur:.65px;--start:0%;--end:28%}
-.bottom-veil i:nth-child(2){--blur:1.55px;--start:14%;--end:45%}
-.bottom-veil i:nth-child(3){--blur:3.2px;--start:31%;--end:66%}
-.bottom-veil i:nth-child(4){--blur:5.7px;--start:52%;--end:85%}
-.bottom-veil i:nth-child(5){--blur:9px;--start:72%;--end:100%}
+/* One masked backdrop under the controls, from the action row to the device safe area. */
+.bottom-veil {position:absolute;z-index:1;inset:auto 0 0;pointer-events:none;
+ height:calc(var(--foot) + var(--nav-height) + var(--panel-height) + var(--action-height) + var(--dock-gap) + var(--dock-gap));
+ background:linear-gradient(to bottom,transparent,rgba(8,9,10,.28))}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+ .bottom-veil {background:transparent;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  -webkit-mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.14) 25%,rgba(0,0,0,.70) 67%,black 100%);
+  mask-image:linear-gradient(to bottom,transparent,rgba(0,0,0,.14) 25%,rgba(0,0,0,.70) 67%,black 100%)}
+}
 .control-dock {z-index:2;bottom:var(--foot);display:grid;row-gap:var(--tool-gap)}
 .sequence-nav {height:var(--nav-height);display:flex;justify-content:space-between;align-items:center}
 .chapter-button,.knife-nav button {display:grid;place-items:center;pointer-events:auto}
@@ -227,7 +227,6 @@ h1,h2,h3,p{margin:0}
  .experience {--readout-top:max(29px,calc(var(--top) + 27px));--readout-gap:clamp(10px,2.8dvh,14px)}
  .product-info {--floor-clearance:5px}
  .pose-action svg {width:25px;height:25px}
- .bottom-veil {height:25dvh}
 }
 @media(max-height:350px) and (orientation:landscape) {
  .experience {--nav-height:32px;--action-height:34px;--bank-max:89px;--tool-gap:6px;--panel-gap:6px;--foot:max(5px,env(safe-area-inset-bottom))}
@@ -291,13 +290,13 @@ h1,h2,h3,p{margin:0}
 
 
 /* The empty middle track remains reserved in Home. Equal row gaps centre both edit banks. */
-.control-dock {grid-template-rows:var(--action-height) var(--panel-height) var(--nav-height);row-gap:clamp(7px,1.35dvh,17px)}
+.control-dock {grid-template-rows:var(--action-height) var(--panel-height) var(--nav-height);row-gap:var(--dock-gap)}
 .hud-panel {align-items:center}
 .shuffle-action svg {width:27px;height:27px}
-.experience {--foot:max(clamp(8px,2.1dvh,22px),calc(env(safe-area-inset-bottom) + 5px));
+.experience {--dock-gap:clamp(7px,1.35dvh,17px);--foot:max(clamp(8px,2.1dvh,22px),calc(env(safe-area-inset-bottom) + 5px));
  --ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--panel-height) - var(--action-height) - 22px))}
 @media (max-height:500px) and (orientation:landscape) {
- .control-dock {row-gap:clamp(3px,.9dvh,6px)}
+ .experience {--dock-gap:clamp(3px,.9dvh,6px)}
  .experience {--nav-height:30px;--action-height:28px;--row-height:23px;--label-height:12px;--swatch-limit:20px;--foot:max(5px,env(safe-area-inset-bottom))}
 }
 .autoplay-reel {position:absolute;inset:auto 0 0;height:2px;z-index:3;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;pointer-events:none}

@@ -9,6 +9,7 @@ export function addStockCoordinates(geometry:BufferGeometry, restMatrix:Matrix4)
  stock.applyMatrix4(restMatrix);
  for (let i=0; i<stock.count; i++) stock.setXYZ(i, stock.getX(i)*1000, stock.getY(i)*1000, stock.getZ(i)*1000);
  geometry.setAttribute('stock', stock);
+ geometry.computeBoundingBox();geometry.computeBoundingSphere();
 }
 
 export function disposeImport(root:Object3D, disposeGeometry:boolean) {
@@ -66,7 +67,7 @@ async function refineGeometry(gltf:GLTF, part:Refinement, stage:BufferGeometry, 
  } catch(error) {result.dispose(); throw error;}
 }
 
-type Slot = {mesh:Mesh; stage:BufferGeometry; rest:Matrix4; mirror?:Mesh; detail?:BufferGeometry};
+type Slot = {mesh:Mesh; stage:BufferGeometry; rest:Matrix4; detail?:BufferGeometry};
 export class MeshDetail {
  private readonly slots = new Map<string,Slot>();
  private readonly refined:Slot[] = [];
@@ -81,8 +82,8 @@ export class MeshDetail {
  private readonly file:ModelMeta['detail'];
  private readonly loadFile:(url:string)=>ReturnType<GLTFLoader['loadAsync']>;
 
- register(mesh:Mesh, rest:Matrix4, mirror?:Mesh) {
-  this.slots.set(mesh.name, {mesh, stage:mesh.geometry, rest, mirror});
+ register(mesh:Mesh, rest:Matrix4) {
+  this.slots.set(mesh.name, {mesh, stage:mesh.geometry, rest});
  }
  update(wanted:boolean, now:number) {
   if (!this.file || this.disposed) return;
@@ -93,7 +94,6 @@ export class MeshDetail {
   if (wanted===this.active) return;
   for (const slot of this.refined) {
    slot.mesh.geometry = wanted ? slot.detail! : slot.stage;
-   if (slot.mirror) slot.mirror.geometry = slot.mesh.geometry;
   }
   this.active=wanted;
  }

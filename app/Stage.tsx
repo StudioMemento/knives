@@ -8,22 +8,20 @@ import {stageFrame,chapterFrame,livingPose,presentation,productArea,CAMERA_DISTA
 import {frameStage,placeProduct,STATION_SCALE} from './lib/orbit-stage';
 import {zoomProjection} from './lib/optics';
 import {ModelFiles} from './lib/model-files';
-import {AssembledHardware} from './lib/assembled-hardware';
+import {ProductBatches} from './lib/assembled-hardware';
 import {addStockCoordinates,disposeImport,MeshDetail} from './lib/mesh-detail';
 import {inspectionParts,partCenter,type InspectionPart} from './lib/inspection';
-import {RAIL,HERO_PERIOD} from './lib/choreography';
+import {HERO_PERIOD} from './lib/choreography';
 import {MotionValue} from './lib/motion';
 import {createLightStage,STAGE_COLORS} from './lib/lighting';
 import {LIGHT_PRESETS,type LightPreset} from './lib/light-presets';
 import {createProductPost} from './lib/product-post';
-import {contactMaterial} from './lib/reflection';
 import {bindGestures} from './lib/gestures';
 import {MaterialBinding,TextureBank} from './lib/materials';
 import {SURFACES} from './lib/catalogue';
 import {loadStudioMaps} from './lib/studio-maps';
 import {compactCatalogue,uploadCatalogue} from './lib/catalogue-textures';
 import {SWITCH_SECONDS,switchPose} from './lib/model-transition';
-const REFLECTION_LAYER=1;
 import {KNIVES,mod,clamp,smooth,sectionAt,hasManualRotation,resetView,type DemoState,type ModelMeta,type Surface} from './lib/state';
 
 type Props={
@@ -32,9 +30,9 @@ type Props={
 };
 type Rig={
  meta:ModelMeta;group:THREE.Group;content:THREE.Group;scene:THREE.Group;mixer:THREE.AnimationMixer;open:THREE.AnimationAction;
- parts:ExplodedPart[];meshes:THREE.Mesh[];mirrors:{source:THREE.Mesh;image:THREE.Mesh}[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,string>;retryAfter:Record<Surface,number>;
+ parts:ExplodedPart[];meshes:THREE.Mesh[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,number>;poseApplied:boolean;
  fold:number;explosion:number;compact:number;shots:Frame[];details:Record<'clip'|'screw',InspectionPart>;
- lod:MeshDetail;hardware:AssembledHardware;
+ lod:MeshDetail;hardware:ProductBatches;
 };
 const v=(a:number[])=>new THREE.Vector3(a[0],a[1],a[2]);
 const FRONT=3;
@@ -47,22 +45,22 @@ export default function Stage({state,...callbacks}:Props){
   if(!canvas.current||!surface.current)return;
   const input=surface.current,s=state.current;s.ready=[];const element=canvas.current;element.dataset.boot='mounted';
   let dead=false,raf=0,renderer:THREE.WebGLRenderer;
-  try{renderer=new THREE.WebGLRenderer({canvas:element,antialias:true,alpha:true,powerPreference:'high-performance'});}catch{props.current.onError('WebGL is unavailable. Open the showroom in a browser with graphics acceleration enabled.');return;}
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+  try{renderer=new THREE.WebGLRenderer({canvas:element,antialias:false,alpha:true,powerPreference:'high-performance'});}catch{props.current.onError('WebGL is unavailable. Open the showroom in a browser with graphics acceleration enabled.');return;}
+  const compact=compactCatalogue(renderer);
+  renderer.shadowMap.enabled=!compact;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.info.autoReset=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.setClearColor('#000000',0);renderer.autoClear=false;
   const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(34,1,.05,80);camera.position.set(0,0,CAMERA_DISTANCE);
-  const reflectionProjection={value:1},contact=contactMaterial(reflectionProjection);
-  const post=createProductPost(renderer);
+  const post=createProductPost(renderer,compact);
   const textures=new TextureBank();
-  const productGroup=new THREE.Group(),reflectionGroup=new THREE.Group();
-  scene.add(productGroup,reflectionGroup);
+  const productGroup=new THREE.Group();scene.add(productGroup);
   let current:Rig|undefined;
   const rigs=new Map<number,Rig>();
   const poses:SavedPose[]=KNIVES.map(()=>({closed:0,exploded:0,customFold:[0,1,0],customExplode:[0,0,1]}));
-  const lightStage=createLightStage(FRONT),compact=compactCatalogue(renderer);
+  const lightStage=createLightStage(FRONT,compact);
   let environments=new Map<LightPreset,THREE.DataTexture>();
   scene.add(lightStage.group);
-  let appliedPreset:LightPreset|null=null,environmentPower=1,sceneRevision=0;
+  let appliedPreset:LightPreset|null=null,environmentPower=1,productRevision=0,shadowRevision=0;
+  function invalidateGeometry(){productRevision++;shadowRevision++;}
   function applyStudio(id:LightPreset){
    if(id===appliedPreset)return;
    const setup=LIGHT_PRESETS[id];
@@ -70,22 +68,20 @@ export default function Stage({state,...callbacks}:Props){
    scene.environmentRotation.y=setup.environment.yaw;
    environmentPower=setup.environment.intensity;
    lightStage.setPreset(id);
-   appliedPreset=id;
+   appliedPreset=id;invalidateGeometry();
   }
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),files=new ModelFiles();
   let metas:ModelMeta[]=[],firstFrame=false;
   function release(rig:Rig){
    rig.group.removeFromParent();
-   for(const {image} of rig.mirrors)image.removeFromParent();
    rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.scene);rig.hardware.dispose();rig.lod.dispose();
    for(const material of Object.values(rig.materials))material.dispose();
   }
   function display(rig:Rig){
-   if(current){current.group.removeFromParent();for(const {image} of current.mirrors)image.removeFromParent();}
+   current?.group.removeFromParent();
    current=rig;productGroup.add(rig.group);
-   for(const {image} of rig.mirrors)reflectionGroup.add(image);
    if(!rig.shots.length)frameShots(rig);
-   sceneRevision++;
+   invalidateGeometry();
   }
   const getRole=(mesh:THREE.Mesh):Surface=>{const mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;const name=String(mesh.userData.materialRole||mat.name||mesh.name).toLowerCase();return name.includes('blade')?'blade':name.includes('handle')?'handle':'metals';};
   async function load(index:number):Promise<Rig|undefined>{
@@ -100,42 +96,37 @@ export default function Stage({state,...callbacks}:Props){
    group.scale.setScalar(STATION_SCALE);
    group.name=meta.id;
    const knife=KNIVES[index];
-   const materials={blade:new MaterialBinding(knife,'blade',textures),handle:new MaterialBinding(knife,'handle',textures),metals:new MaterialBinding(knife,'metals',textures)};
-   const level='web' as const;
-   const surfaceKeys={blade:'',handle:'',metals:''};
+   const materials={blade:new MaterialBinding(knife,'blade',textures,compact),handle:new MaterialBinding(knife,'handle',textures,compact),metals:new MaterialBinding(knife,'metals',textures,compact)};
+   const surfaceKeys={blade:-1,handle:-1,metals:-1};
    try{
-    await Promise.all(SURFACES.map(async role=>{
-     const finish={...s.configs[index][role]};surfaceKeys[role]=[finish.color,finish.style,level].join('/');
-     await materials[role].select(finish,level);
-    }));
+    for(const role of SURFACES){
+     const finish=s.configs[index][role];materials[role].prepare();materials[role].select(finish,'web');
+     surfaceKeys[role]=finish.color*6+finish.style;
+    }
    }catch(error){disposeImport(gltf.scene,true);for(const binding of Object.values(materials))binding.dispose();throw error;}
    if(dead){disposeImport(gltf.scene,true);for(const binding of Object.values(materials))binding.dispose();return;}
    disposeImport(gltf.scene,false);
-   const meshes:THREE.Mesh[]=[],mirrors:Rig['mirrors']=[];
+   const meshes:THREE.Mesh[]=[];
    gltf.scene.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return;
     const role=getRole(object);
-    object.castShadow=true;object.receiveShadow=true;object.material=materials[role].forPart(object.name);object.frustumCulled=true;object.userData.surface=role;
+    object.castShadow=!compact;object.receiveShadow=!compact;object.material=materials[role].forPart(object.name);object.frustumCulled=true;object.userData.surface=role;
     object.layers.set(FRONT);meshes.push(object);
-    if(role!=='metals'){
-     const image=new THREE.Mesh(object.geometry,contact);
-     image.matrixAutoUpdate=false;image.frustumCulled=false;image.layers.set(REFLECTION_LAYER);
-     mirrors.push({source:object,image});
-    }
    });
+   // Broad-phase bounds are populated at warm-up. Large surfaces answer a touch hit first.
+   meshes.sort((a,b)=>Number(a.userData.surface==='metals')-Number(b.userData.surface==='metals'));
    const mixer=new THREE.AnimationMixer(gltf.scene);
    const open=mixer.clipAction(openClip),parts=createExplosion(gltf.scene,explodeClip,meta.motion.explodePeakTime);for(const action of [open]){action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();action.paused=true;action.setEffectiveWeight(1);}
    group.updateMatrixWorld(true);
    const toLocal=gltf.scene.matrixWorld.clone().invert();
    const lod=new MeshDetail(meta.detail,url=>loader.loadAsync(url));
-   const mirrorByMesh=new Map(mirrors.map(({source,image})=>[source,image]));
    for(const mesh of meshes){
     const bindMatrix=new THREE.Matrix4().multiplyMatrices(toLocal,mesh.matrixWorld);
     addStockCoordinates(mesh.geometry,bindMatrix);
     if(knife==='VERTEX'&&mesh.userData.surface==='blade')materials.blade.setPlateAxis(bindMatrix);
-    lod.register(mesh,bindMatrix,mirrorByMesh.get(mesh));
+    lod.register(mesh,bindMatrix);
    }
-   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,mirrors,materials,surfaceKeys,retryAfter:{blade:0,handle:0,metals:0},lod,hardware:new AssembledHardware(gltf.scene,meshes),
+   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,materials,surfaceKeys,poseApplied:false,lod,hardware:new ProductBatches(gltf.scene,meshes,compact&&knife==='TRIS'),
     fold:0,explosion:0,compact:compactExplosion(parts,DISPLAY*STATION_SCALE),shots:[],details:inspectionParts(gltf.scene,meshes,meta.focusPoints.handle[2])};
    return rig;
   }
@@ -143,7 +134,7 @@ export default function Stage({state,...callbacks}:Props){
   const signal=manifestAbort.signal;
   const warmCamera=new THREE.PerspectiveCamera(42,1,.05,80);
   warmCamera.position.z=7;warmCamera.layers.set(FRONT);warmCamera.updateMatrixWorld();
-  const warmTarget=new THREE.WebGLRenderTarget(32,32,{count:2});
+  const warmTarget=new THREE.WebGLRenderTarget(32,32,{count:compact?1:2});
   async function warmRig(rig:Rig,index:number){
    const check=()=>signal.throwIfAborted();
    await rig.lod.prepare(true);check();
@@ -156,8 +147,8 @@ export default function Stage({state,...callbacks}:Props){
      await rig.hardware.warm(detail);check();draw();
     }
     const seen=new Set<string>();
-    for(let style=0;style<6;style++){
-     await Promise.all(SURFACES.map(role=>rig.materials[role].select({color:0,style},'web')));check();
+    for(let color=0;color<6;color++)for(let style=0;style<6;style++){
+     for(const role of SURFACES)rig.materials[role].select({color,style},'web');check();
      const signature=SURFACES.map(role=>{
       const m=rig.materials[role].material;
       return [!!m.anisotropyMap,!!m.iridescenceMap,!!m.clearcoatMap,!!m.transmissionMap].join(',');
@@ -168,7 +159,7 @@ export default function Stage({state,...callbacks}:Props){
      else renderer.compile(rig.group,warmCamera,scene);
      check();
     }
-    await Promise.all(SURFACES.map(role=>rig.materials[role].select(s.configs[index][role],'web')));check();
+    for(const role of SURFACES)rig.materials[role].select(s.configs[index][role],'web');check();
     frameShots(rig);draw();
    }finally{rig.group.removeFromParent();if(!dead)renderer.setRenderTarget(null);}
   }
@@ -205,7 +196,7 @@ export default function Stage({state,...callbacks}:Props){
     display(rigs.get(s.selected)!);s.ready=KNIVES.map((_,i)=>i);
    }catch(error){if(!dead){console.error(error);props.current.onError('The 3D collection could not be loaded. Please try again.');}}
   }
-  let width=0,height=0,portrait=false,viewHeight=5.81,viewWidth=10.3;
+  let width=0,height=0,portrait=false,homeDetail=true,viewHeight=5.81,viewWidth=10.3;
   const host=element.parentElement!;
   const rimAnchor=host.querySelector<HTMLElement>('.ring-anchor')!;
   const dock=host.querySelector<HTMLElement>('.control-dock')!;
@@ -226,6 +217,9 @@ export default function Stage({state,...callbacks}:Props){
     width=w;height=h;portrait=h>w;
     const pixels=compact?1650000:3550000;
     renderer.setPixelRatio(Math.min(Math.max(compact?1:1.15,devicePixelRatio),portrait?2.25:2,Math.sqrt(pixels/(w*h))));
+    const ratio=renderer.getPixelRatio(),lengthPx=Math.hypot(w,h)*HERO_DIAGONAL;
+    // The audited Stage meshes deviate by at most 0.44 sampled pixels per 1024 pixels of product length.
+    homeDetail=compact?lengthPx*ratio*.44/1024>Math.min(.5*ratio,.9):lengthPx>=640;
     renderer.setSize(w,h,false);
     const drawing=renderer.getDrawingBufferSize(new THREE.Vector2());post.resize(drawing.x,drawing.y);
     renderer.transmissionResolutionScale=portrait?.55:.72;
@@ -258,11 +252,23 @@ export default function Stage({state,...callbacks}:Props){
 
   const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
   raycaster.layers.enableAll();
+  const pickHits:THREE.Intersection[]=[];
+  function setRay(x:number,y:number){
+   const rect=element.getBoundingClientRect();
+   ndc.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);raycaster.setFromCamera(ndc,camera);
+  }
+  function hitsProduct(x:number,y:number){
+   if(!current)return false;
+   setRay(x,y);
+   for(const mesh of current.meshes){
+    pickHits.length=0;raycaster.intersectObject(mesh,false,pickHits);
+    if(pickHits.length)return true;
+   }
+   return false;
+  }
   function hitAt(x:number,y:number,allowPlane=false){
    const rig=current;if(!rig)return null;
-   const rect=element.getBoundingClientRect();
-   ndc.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);
-   raycaster.setFromCamera(ndc,camera);
+   setRay(x,y);
    const [hit]=raycaster.intersectObjects(rig.meshes,false);
    if(hit)return rig.scene.worldToLocal(hit.point.clone());
    if(!allowPlane)return null;
@@ -272,7 +278,7 @@ export default function Stage({state,...callbacks}:Props){
    return local.clamp(v(rig.meta.bounds.min),v(rig.meta.bounds.max));
   }
   const unbind=bindGestures(input,s,{
-   hitsProduct:(x,y)=>!!hitAt(x,y),
+   hitsProduct,
    focus:(x,y,allowPlane)=>{const p=hitAt(x,y,allowPlane);if(p){s.focus=p.toArray() as [number,number,number];props.current.onInteract();}},
    chapter:target=>props.current.onChapter(target),renderUI:()=>props.current.onInteract(),
   });
@@ -283,15 +289,17 @@ export default function Stage({state,...callbacks}:Props){
   const customFold=s.customFold.map(x=>new MotionValue(x)),customExplode=s.customExplode.map(x=>new MotionValue(x));
   const viewRotation=new THREE.Quaternion(),identity=new THREE.Quaternion();
   const views={side:[0,0],top:[Math.PI/2,0],edge:[0,Math.PI/2],perspective:[.38,-.52]};
-  const mirrorMatrix=new THREE.Matrix4().makeTranslation(0,2*RAIL.floorY,0).multiply(new THREE.Matrix4().makeScale(1,-1,1));
   let last=performance.now(),frames=0,frameWindow=0,hold=0,lifeTime=0;
   let travel:{slot:number;direction:number;time:number;swapped:boolean}|null=null;
   const inspectFold=new MotionValue(),inspectSpread=new MotionValue();
   const travelRoll=new THREE.Quaternion(),rollAxis=new THREE.Vector3(0,0,1);
   let reelFill=-1;
+  function setMetric(key:string,value:string){if(element.dataset[key]!==value)element.dataset[key]=value;}
+  element.dataset.renderProfile=compact?'studio':'live';
 
   const idleRotation=new THREE.Quaternion(),viewOffset=new THREE.Quaternion(),desiredRotation=new THREE.Quaternion();
   const frame:Frame={position:new THREE.Vector3(),focus:new THREE.Vector3(),rotation:new THREE.Quaternion(),scale:1,closed:0};
+  const previousLightAim=new THREE.Vector3(Infinity,Infinity,Infinity);
   const focus=new THREE.Vector3(),offset=new THREE.Vector3(),lastModelMatrix=new THREE.Matrix4();
   const onVisibilityChange=()=>{last=performance.now();};document.addEventListener('visibilitychange',onVisibilityChange);
   const framedFocus=new THREE.Vector3(),framedScreen=new THREE.Vector2(),targetScreen=new THREE.Vector2();
@@ -358,26 +366,25 @@ export default function Stage({state,...callbacks}:Props){
    const foldValue=fold.step(s.closed,dt,10),explodeValue=explosion.step(s.exploded,dt,9);
    customFold.forEach((v,i)=>v.step(s.customFold[i],dt,10));customExplode.forEach((v,i)=>v.step(s.customExplode[i],dt,9));
    const wantsDetail=sectionAt(s.target)!==0||heroWeight<.98||s.zoom>1.05||foldValue>.01||explodeValue>.01||s.focus!==null||
-    (firstFrame&&Math.hypot(width,height)*HERO_DIAGONAL>=640);
+    homeDetail;
    const inspectClosed=inspectFold.step(s.inspectPose.closed,dt,10),inspectExploded=inspectSpread.step(s.inspectPose.exploded,dt,9);
    const value=(n:number,custom:MotionValue[],normal:number,inspection:number)=>n===4?inspection:n>=1&&n<=3?custom[n-1].value:normal;
    const rig=active,previousLod=rig.lod.active,previousDraws=rig.hardware.drawSavings;
    const priorFold=rig.fold,priorExplosion=rig.explosion;
    rig.lod.update(wantsDetail,now);
    for(const role of SURFACES){
-    const finish=s.configs[s.selected][role],key=[finish.color,finish.style,'web'].join('/');
-    if(key===rig.surfaceKeys[role]&&(rig.retryAfter[role]===0||now<rig.retryAfter[role]))continue;
-    rig.surfaceKeys[role]=key;rig.retryAfter[role]=0;
-    void rig.materials[role].select({...finish},'web').then(()=>{if(!dead&&current===rig)sceneRevision++;}).catch(error=>{
-     if(!dead&&current===rig&&rig.surfaceKeys[role]===key){console.warn(error);rig.retryAfter[role]=performance.now()+8000;}
-    });
+    const finish=s.configs[s.selected][role],key=finish.color*6+finish.style;
+    if(key===rig.surfaceKeys[role])continue;
+    rig.materials[role].select(finish,'web');rig.surfaceKeys[role]=key;productRevision++;
    }
    rig.fold=THREE.MathUtils.lerp(value(chapter,customFold,foldValue,inspectClosed),value(chapter+1,customFold,foldValue,inspectClosed),blend);
    rig.explosion=rig.compact*THREE.MathUtils.lerp(value(chapter,customExplode,explodeValue,inspectExploded),value(chapter+1,customExplode,explodeValue,inspectExploded),blend);
    rig.hardware.update(rig.fold<.000001&&rig.explosion<.000001,rig.lod.active);
-   if(previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings||
-    Math.abs(priorFold-rig.fold)>1e-8||Math.abs(priorExplosion-rig.explosion)>1e-8)sceneRevision++;
-   rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);
+   const poseChanged=!rig.poseApplied||rig.fold!==priorFold||rig.explosion!==priorExplosion;
+   if(poseChanged){
+    rig.open.time=clamp(rig.fold)*rig.meta.motion.closedTime;rig.mixer.update(0);sampleExplosion(rig.parts,rig.explosion);rig.poseApplied=true;
+   }
+   if(poseChanged||previousLod!==rig.lod.active||previousDraws!==rig.hardware.drawSavings)invalidateGeometry();
    if(!s.paused&&!s.reduced&&!s.interacting)lifeTime+=dt;
    livingPose(lifeTime,s.reduced,idleRotation);
    const a=rig.shots[chapter],b=rig.shots[chapter+1];
@@ -412,24 +419,21 @@ export default function Stage({state,...callbacks}:Props){
     .multiplyScalar(DISPLAY*STATION_SCALE/rig.meta.bounds.size[0]).applyQuaternion(rig.group.quaternion);
    placeProduct(rig.group,camera,offset,framedDepth*(motion?.depth??1),framedScreen.x+(motion?.x??0),framedScreen.y+(motion?.y??0),focus);
    if(!lastModelMatrix.equals(rig.group.matrixWorld)){
-    lastModelMatrix.copy(rig.group.matrixWorld);sceneRevision++;
+    lastModelMatrix.copy(rig.group.matrixWorld);invalidateGeometry();
    }
-   for(const {source,image} of rig.mirrors){
-    image.matrix.multiplyMatrices(mirrorMatrix,source.matrixWorld);image.matrixWorldNeedsUpdate=true;
-   }
-   reflectionProjection.value=height*camera.projectionMatrix.elements[5];
    try{
     applyStudio(s.lightPreset);
-    const tint=lightStage.update(s.selected,dt,focus,1-heroWeight);
-    contact.opacity=.28*(motion?.ink??1);
+    if(!compact&&!previousLightAim.equals(focus)){previousLightAim.copy(focus);invalidateGeometry();}
+    const tint=lightStage.update(s.selected,dt,focus);
     if(tint!==lastRingTint){
+     if(!compact)productRevision++;
      host.dataset.ringBase=STAGE_COLORS[KNIVES[s.selected]];
      host.style.setProperty('--ring-light','#'+tint.toString(16).padStart(6,'0')); lastRingTint=tint;
     }
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
-    post.render(scene,camera,framedDepth,lightStage.color,lightStage.power,FRONT,REFLECTION_LAYER,
-     [sceneRevision,s.selected,s.lightPreset,tint,motion?.edge,framedDepth,heroWeight].join('/'),motion?.edge??0,motion?.side??0,travelDirection,1-heroWeight);
+    post.render(scene,camera,lightStage.color,tint,lightStage.power,FRONT,productRevision,shadowRevision,
+     motion?.edge??0,motion?.side??0,travelDirection);
    }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
    if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
    props.current.onFrame(s.selected,s.ready.length);
@@ -437,23 +441,19 @@ export default function Stage({state,...callbacks}:Props){
    if(frameWindow>1){
     element.dataset.fps=String(Math.round(frames/frameWindow));frames=0;frameWindow=0;
    }
-   element.dataset.mergedDrawSavings=String(active?.hardware.drawSavings??0);
-   element.dataset.meshLevel=active?.lod.active?'detail':'stage';
-   element.dataset.closed=active?.fold.toFixed(3)??'0';element.dataset.exploded=active?.explosion.toFixed(3)??'0';
-   if(active)for(const role of SURFACES){
-    const value=active.materials[role].material.userData.preset;
-    if(element.dataset[role]!==value)element.dataset[role]=value;
-   }
-   element.dataset.zoom=magnification.toFixed(3);element.dataset.orbit=String(s.orbit);element.dataset.warmed=String(firstFrame);
-   element.dataset.products=String(productGroup.children.length);element.dataset.model=active.meta.id;
-   input.dataset.dragging=String(s.interacting);
+   setMetric('mergedDrawSavings',String(rig.hardware.drawSavings));setMetric('meshLevel',rig.lod.active?'detail':'stage');
+   setMetric('closed',rig.fold.toFixed(3));setMetric('exploded',rig.explosion.toFixed(3));
+   for(const role of SURFACES)setMetric(role,rig.materials[role].material.userData.preset);
+   setMetric('zoom',magnification.toFixed(3));setMetric('orbit',String(s.orbit));setMetric('warmed',String(firstFrame));
+   setMetric('products',String(productGroup.children.length));setMetric('model',rig.meta.id);
+   if(input.dataset.dragging!==String(s.interacting))input.dataset.dragging=String(s.interacting);
   }
   raf=requestAnimationFrame(animate);
   return ()=>{
    dead=true;cancelAnimationFrame(raf);observer.disconnect();unbind();document.removeEventListener('visibilitychange',onVisibilityChange);
    element.removeEventListener('webglcontextlost',lost);
    manifestAbort.abort();files.clear();for(const rig of rigs.values())release(rig);rigs.clear();warmTarget.dispose();
-   textures.dispose();for(const texture of environments.values())texture.dispose();post.dispose();lightStage.dispose();contact.dispose();renderer.dispose();
+   textures.dispose();for(const texture of environments.values())texture.dispose();post.dispose();lightStage.dispose();renderer.dispose();
   };
  },[state]);
  return <>
