@@ -71,8 +71,8 @@ for(let time=step;time<=120;time+=step){
  maxSpeed=Math.max(maxSpeed,prior.angleTo(q)/step);
  prior=q;
 }
-assert.ok(peaks.every(p=>Math.abs(p*180/Math.PI-3)<.0001));
-assert.ok(maxSpeed*180/Math.PI<.48);
+assert.ok(peaks.every(p=>Math.abs(p*180/Math.PI-5)<.0001));
+assert.ok(maxSpeed*180/Math.PI<.80);
 assert.deepEqual(livingPose(10.5,true).toArray(),[0,0,0,1]);
 assert.equal(backdropOpacity(0),1);assert.equal(backdropOpacity(.62),0);
 for(let i=0;i<=100;i++){
@@ -97,7 +97,7 @@ KNIVES.forEach((id,i)=>assert.deepEqual(migrated[i].blade,previous[PREVIOUS_ORDE
 const keyed=Object.fromEntries(KNIVES.map((id,i)=>[id,migrated[i]]));keyed.EDGE.handle={color:8,style:-1};
 assert.deepEqual(catalogueChoices(keyed)[2].handle,catalogueChoices()[2].handle);
 assert.deepEqual(catalogueChoices(keyed)[3].blade,migrated[3].blade);
-console.log('PASS — '+count+' fitted silhouettes, 90% opening diagonals and slow 3° idle on all axes, circular rail, bidirectional slide and keyed catalogue migration');
+console.log('PASS — '+count+' fitted silhouettes, 90% opening diagonals and slow 5° idle on all axes, circular rail, bidirectional slide and keyed catalogue migration');
 
 const defaults=catalogueChoices();
 for(const [i,knife] of KNIVES.entries()){

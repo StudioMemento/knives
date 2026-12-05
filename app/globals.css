@@ -47,7 +47,9 @@ h1,h2,h3,p{margin:0}
  --ring-line:min(67.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--tool-gap) - var(--panel-height) - var(--panel-gap)));
 }
 .environment,.stage,.stage-input {position:absolute;inset:0;width:100%;height:100%}
-.environment {z-index:-2;pointer-events:none;background:radial-gradient(ellipse 83% 66% at 50% 75%,#1a1b1c 0%,#101112 38%,#08090a 72%,#040405 100%)}
+.environment {z-index:-2;pointer-events:none;background-color:#040405;
+ background-image:url('/ui/studio-backdrop-v83.webp'),radial-gradient(ellipse 83% 66% at 50% 75%,#1a1b1c 0%,#101112 38%,#08090a 72%,#040405 100%);
+ background-size:100% 100%;background-repeat:no-repeat;image-rendering:pixelated}
 .stage {z-index:1;display:block;pointer-events:none}
 .stage-input {z-index:1;touch-action:none;outline:none}
 .experience img,.experience svg {-webkit-user-drag:none}
@@ -142,10 +144,10 @@ h1,h2,h3,p{margin:0}
   rgba(0,0,0,.36) calc(.41 * var(--ramp)),rgba(0,0,0,.80) calc(.69 * var(--ramp)),
   rgba(0,0,0,.97) calc(.87 * var(--ramp)),black var(--ramp));
  height:calc(var(--veil-lead) + var(--foot) + var(--nav-height) + var(--panel-height) + var(--action-height) + 2 * var(--dock-gap));
- transition:height .48s cubic-bezier(.30,.06,.22,1),backdrop-filter .42s ease;
+ transition:opacity .32s ease-in-out;
  background:linear-gradient(to bottom,rgba(10,11,13,.16),rgba(10,11,13,.47));
 }
-.experience[data-section=stage] .bottom-veil {height:calc(var(--foot) + var(--nav-height))}
+.experience[data-section=stage] .bottom-veil {opacity:.35}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
  .top-veil {
   background:rgba(8,9,10,.08);
@@ -154,10 +156,6 @@ h1,h2,h3,p{margin:0}
  .bottom-veil {
   background:linear-gradient(to bottom,rgba(10,11,13,.08),rgba(10,11,13,.32));
   -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
- }
- .experience[data-section=stage] .bottom-veil {
-  background:rgba(10,11,13,.10);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
  }
 }
 .control-dock {z-index:3;bottom:var(--foot);display:grid;row-gap:var(--tool-gap)}
@@ -332,7 +330,6 @@ h1,h2,h3,p{margin:0}
 .autoplay-reel [data-reel-state="current"] i {transform:scaleX(var(--reel-progress,0));will-change:transform}
 .experience[data-ui-pending=true] .autoplay-reel {visibility:hidden}
 .product-heading,.product-info {opacity:var(--product-ink,1);transform:translateX(var(--product-shift,0px))}
-.environment::after {content:"";position:absolute;inset:0;background-image:url('/ui/stage-dither.webp');background-size:192px 192px;opacity:.009;pointer-events:none}
 
 @media (pointer:coarse) and (min-width:360px) and (min-height:650px) {
  .experience {--bank-width:min(132px,calc((var(--ui-width) - 25px)/2));--row-height:44px;--swatch:28px}

@@ -114,8 +114,10 @@ export function createLightStage(frontLayer=3,studioOnly=false){
  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
  grain.generateMipmaps=true;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.magFilter=THREE.LinearFilter;
  grain.anisotropy=4;grain.needsUpdate=true;
- const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,
-  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,displayRatio:{value:1},grain:{value:grain}},
+ // The ground is the only surface in its cleared RGBA8 cache. Write the final
+ // premultiplied colour and alpha together, before either has been rounded.
+ const floor=new THREE.ShaderMaterial({blending:THREE.NoBlending,depthWrite:false,depthTest:false,
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,displayRatio:{value:1},grain:{value:grain},viewport:{value:new THREE.Vector4()}},
   vertexShader:`varying vec2 ground;
    varying vec3 toEye;
    void main(){
@@ -128,6 +130,16 @@ export function createLightStage(frontLayer=3,studioOnly=false){
    uniform vec3 ink;
    uniform float ringRadius,power,displayRatio;
    uniform sampler2D grain;
+   uniform vec4 viewport;
+
+   // The continuous display codes underneath the transparent stage. This is
+   // the same radial field as tools/assets/bake-backdrop.py, with Y pointing up.
+   vec3 backdropCodes(vec2 uv){
+    float r=length((uv-vec2(.5,.25))/vec2(.83,.66));
+    float outer=clamp((r-.72)/.28,0.,1.);
+    float red=26.-10.*clamp(r/.38,0.,1.)-8.*clamp((r-.38)/.34,0.,1.)-4.*outer;
+    return (vec3(red)+vec3(0.,1.-outer,2.-outer))*.991+127.5*.009;
+   }
 
    // Project a soft layer of mist onto the ground along the camera ray. Integrating its
    // thickness into the radial footprint spreads the rear light at grazing angles.
@@ -174,12 +186,29 @@ export function createLightStage(frontLayer=3,studioOnly=false){
     float opacity=mix(baseAlpha,1.,mistAlpha);
     color=mix(color,ringColor,stripe);
     opacity=mix(opacity,1.,stripe);
-    gl_FragColor=vec4(color/max(opacity,.00001),opacity);
+    // A stationary threshold distributes adjacent display codes across pixels.
+    // Sharing it across RGB and alpha keeps neutral fog neutral, even as it fades out.
+    vec2 pixel=floor(gl_FragCoord.xy);
+    float threshold=fract(52.9829189*fract(dot(pixel,vec2(.06711056,.00583715))));
+    float alphaCode=floor(opacity*255.+threshold);
+    vec3 base=backdropCodes((gl_FragCoord.xy-viewport.xy)/viewport.zw);
+    // The browser also rounds the part of the backdrop visible through the fog.
+    // Account for that rounded contribution while the original light is still
+    // available. The alpha channel continues to transmit the lettering underneath.
+    vec3 low=floor(base);
+    float transmit=1.-alphaCode/255.;
+    vec3 through=mix(floor(low*transmit+.5),floor((low+1.)*transmit+.5),fract(base));
+    vec3 target=color*255.+(1.-opacity)*base;
+    vec3 codes=clamp(floor(target-through+threshold),vec3(0.),vec3(alphaCode));
+    gl_FragColor=vec4(codes,alphaCode)/255.;
    }`});
  // A single continuous surface prevents depth fighting between the lip and emitter.
  const surface=new THREE.PlaneGeometry(96,96).rotateX(-Math.PI/2);
  const ground=new THREE.Mesh(surface,floor);
- ground.onBeforeRender=renderer=>{floor.uniforms.displayRatio.value=Math.min(renderer.getPixelRatio(),2);};
+ ground.onBeforeRender=renderer=>{
+  floor.uniforms.displayRatio.value=Math.min(renderer.getPixelRatio(),2);
+  renderer.getCurrentViewport(floor.uniforms.viewport.value);
+ };
  ground.renderOrder=1;group.add(ground);
  const live=studioOnly?null:createStudioLights(group,frontLayer,r);
  const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();

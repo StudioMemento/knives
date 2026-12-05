@@ -41,12 +41,13 @@ export default function Experience(){
  useEffect(()=>{
   let mounted=true;
   const atlas=new Image();atlas.src='/ui/catalogue-v78.webp';
+  const backdrop=new Image();backdrop.src='/ui/studio-backdrop-v83.webp';
   const logo=Array.from(host.current?.querySelectorAll<HTMLImageElement>('.wordmark img')??[]);
   const jobs=[
    document.fonts.load('400 16px Michroma','HYPER CAMERA LIGHT'),
    document.fonts.load('300 14px "Memento UI"','Blade Handle Metals'),
    document.fonts.load('400 24px "Memento Figures"','€0123456789'),
-   atlas.decode(),...logo.map(image=>image.decode()),
+   atlas.decode(),backdrop.decode(),...logo.map(image=>image.decode()),
   ];
   let done=0;
   // Font and image fallbacks also settle the corresponding loading step.
@@ -125,7 +126,7 @@ export default function Experience(){
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
  const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="82" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="83" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
