@@ -125,11 +125,12 @@ export default function Experience(){
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
  const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="80" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="81" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
   <Stage state={state} onProgress={reportModelProgress} onFrame={onFrame} onError={setError} onInteract={refresh} onChapter={go}/>
+  <div className="top-veil" aria-hidden="true"/>
   <div className="bottom-veil" aria-hidden="true"/>
   <header className="brand-rail">
    <button type="button" className="brand" data-chrome aria-label="Return to stage"

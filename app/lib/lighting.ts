@@ -97,38 +97,90 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
  return {texture,target(id:LightPreset){texture(id);return cache.get(id)!;},dispose(){for(const target of cache.values())target.dispose();generator.dispose();}};
 }
 
-/** A continuous antialiased ring on the fixed graphite stage. */
+/** A recessed emitter, its graphite receiver and low mist share the cached stage pass. */
 export function createLightStage(frontLayer=3,studioOnly=false){
  const group=new THREE.Group(),r=RAIL.radius;
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
  const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
  const power={value:1};
+ // A small, stationary single-channel tile provides filtered grain at every zoom.
+ const tileSize=128,grainData=new Uint8Array(tileSize*tileSize);
+ let seed=2753;
+ for(let i=0;i<grainData.length;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  grainData[i]=seed>>>24;
+ }
+ const grain=new THREE.DataTexture(grainData,tileSize,tileSize,THREE.RedFormat);
+ grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+ grain.generateMipmaps=true;grain.minFilter=THREE.LinearMipmapLinearFilter;grain.magFilter=THREE.LinearFilter;
+ grain.anisotropy=4;grain.needsUpdate=true;
  const floor=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,
-  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,displayRatio:{value:1}},
-  vertexShader:'varying vec2 ground;void main(){ground=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec2 ground;uniform vec3 ink;uniform float ringRadius,power,displayRatio;
+  uniforms:{ink:{value:ringTint},ringRadius:{value:r},power,displayRatio:{value:1},grain:{value:grain}},
+  vertexShader:`varying vec2 ground;
+   varying vec3 toEye;
+   void main(){
+    ground=position.xz;
+    toEye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`varying vec2 ground;
+   varying vec3 toEye;
+   uniform vec3 ink;
+   uniform float ringRadius,power,displayRatio;
+   uniform sampler2D grain;
+
+   // Project a soft layer of mist onto the ground along the camera ray. Integrating its
+   // thickness into the radial footprint spreads the rear light at grazing angles.
+   float mistLayer(vec2 ray,float height,float thickness,float spread){
+    vec2 samplePoint=ground+ray*height;
+    float r=length(samplePoint);
+    float slope=dot(samplePoint,ray)/max(r,.001);
+    float variance=spread*spread+thickness*thickness*slope*slope;
+    float offset=r-ringRadius;
+    return spread*inversesqrt(variance)*exp(-.5*offset*offset/variance);
+   }
    void main(){
     float radius=length(ground),d=radius-ringRadius;
+    float distanceToSlot=abs(d);
     float foot=max(length(vec2(dFdx(d),dFdy(d))),.0005);
     // Keep at least one display pixel of coverage on the far side of the ellipse.
     float halfWidth=max(.016/foot,.58*displayRatio);
-    float stripe=1.-smoothstep(max(0.,halfWidth-.59),halfWidth+.59,abs(d)/foot);
-    float enclosure=exp(-radius*radius/170.);
-    float groove=1.-smoothstep(.044-foot,.088+foot,abs(d));
-    vec2 wash=(ground-vec2(-3.2,1.4))*vec2(.55,.20);
-    vec3 graphite=vec3(.012,.014,.017)*(.62+.38*enclosure)*(1.-.6*groove)
-                +vec3(.004,.005,.006)*exp(-dot(wash,wash));
-    float baseAlpha=.29*enclosure;
-    float opacity=stripe+(1.-stripe)*baseAlpha;
-    // The cached floor contains display-referred colours; the transparent material blends
-    // them into premultiplied storage. Only the machined slot emits light.
-    vec3 floorColor=sRGBTransferOETF(vec4(graphite,1.)).rgb;
-    vec3 ringColor=sRGBTransferOETF(vec4(ink*.72*power,1.)).rgb;
+    float stripe=1.-smoothstep(max(0.,halfWidth-.59),halfWidth+.59,distanceToSlot/foot);
+    float channel=1.-smoothstep(.038-foot*.5,.072+foot*.5,distanceToSlot);
+    float shoulderWidth=max(.020,foot*.72);
+    float shoulder=(distanceToSlot-.080)/shoulderWidth;
+    float lip=exp(-.5*shoulder*shoulder)*min(1.,.020/shoulderWidth);
+    vec2 ray=toEye.xz/max(toEye.y,.01);
+    float facing=dot(ground/max(radius,.001),ray/max(length(ray),.001));
+    float bevelLight=.48+.34*facing*clamp(d/max(foot,.01),-1.,1.);
+
+    // The receiving floor has a dark slot, a narrow bevel and a broad satin bounce.
+    float enclosure=exp(-radius*radius/112.);
+    vec2 wash=(ground-vec2(-2.8,.8))*vec2(.38,.23);
+    vec3 graphite=vec3(.012,.015,.019)*(.64+.36*enclosure)
+                +vec3(.014,.015,.017)*exp(-dot(wash,wash));
+    float aggregate=texture2D(grain,ground*vec2(.12,.19)).r-.5;
+    float tooth=texture2D(grain,ground*vec2(.65,.94)+.39).r-.5;
+    float bounce=.146*exp(-7.2*distanceToSlot)+.043*exp(-1.85*d*d);
+    vec3 surface=(graphite+ink*power*bounce)*(1.+.38*aggregate+.22*tooth)*(1.-.86*channel)
+                +ink*power*(.085*bevelLight*lip);
+    float baseAlpha=.62*enclosure;
+    vec3 floorColor=sRGBTransferOETF(vec4(surface,1.)).rgb;
+    vec3 ringColor=sRGBTransferOETF(vec4(mix(ink,vec3(1.),.14)*.84*power,1.)).rgb;
     vec3 color=mix(floorColor*baseAlpha,ringColor,stripe);
+    float opacity=mix(baseAlpha,1.,stripe);
+
+    // Light spreads away from the aperture as it rises. Both layers stay in stage
+    // coordinates and are composited behind the product, including during a close-up.
+    float mist=.32*mistLayer(ray,.095,.095,.15)+.25*mistLayer(ray,.30,.18,.32);
+    float density=texture2D(grain,(ground+ray*.22)*vec2(.009,.013)+.61).r;
+    float mistAlpha=mist*(.80+.42*density)*(.82-.18*facing)*sqrt(power);
+    vec3 airColor=sRGBTransferOETF(vec4(mix(ink,vec3(.84,.87,.91),.22)*.45,1.)).rgb;
+    color=mix(color,airColor,mistAlpha);
+    opacity=mix(opacity,1.,mistAlpha);
     gl_FragColor=vec4(color/max(opacity,.00001),opacity);
    }`});
- // The slot and the graphite share one plane, so at grazing angles a front lip
- // cannot intermittently hide the emitter a few subpixels behind it.
+ // A single continuous surface prevents depth fighting between the lip and emitter.
  const surface=new THREE.PlaneGeometry(96,96).rotateX(-Math.PI/2);
  const ground=new THREE.Mesh(surface,floor);
  ground.onBeforeRender=renderer=>{floor.uniforms.displayRatio.value=Math.min(renderer.getPixelRatio(),2);};
@@ -142,7 +194,7 @@ export function createLightStage(frontLayer=3,studioOnly=false){
    live?.aim(hero);
    luminous(target.set(STAGE_COLORS[KNIVES[index]]));lightColor.lerp(target,1-Math.exp(-4*dt));
    ringTint.copy(lightColor);live?.tint(ringTint);return ringTint.getHex();
-  },dispose(){ground.geometry.dispose();floor.dispose();live?.dispose();}};
+  },dispose(){ground.geometry.dispose();floor.dispose();grain.dispose();live?.dispose();}};
 }
 
 // Desktop lights follow the framing point. Compact devices use the six resident studio environments.
