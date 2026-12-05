@@ -59,7 +59,7 @@ export class MaterialBinding {
  private readonly detail={
   plateAxis:{value:new THREE.Vector3()},finishCurvature:{value:null as THREE.Texture|null},timberNormal:{value:null as THREE.Texture|null},
   finishTint:{value:new THREE.Color(1,1,1)},microKind:{value:0},microStrength:{value:0},microSeed:{value:0},
-  etchRelief:{value:0},grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},
+  etchRelief:{value:0},grainMix:{value:0},volumeStyle:{value:0},curvatureStrength:{value:1},faceGrain:{value:0},
  };
  private readonly knife:Knife;
  private readonly role:Surface;
@@ -89,7 +89,7 @@ export class MaterialBinding {
       outgoingLight*=mix(1.,relief,lowLight);
      }
     #endif`:'';
-   shader.fragmentShader='uniform float etchRelief;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   shader.fragmentShader='uniform float etchRelief,faceGrain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
     ${etchedFinish}
     // Roll off high radiance before the multisample resolve. A tiny polished facet
     // must not dominate the neighbouring coverage samples in the same pixel.
@@ -132,6 +132,10 @@ export class MaterialBinding {
    // Reuse the samples to keep the physical shader inside mobile sampler budgets.
    const metallic=THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )','texelRoughness');
    const physical=THREE.ShaderChunk.lights_physical_fragment
+    .replace('vec2 anisotropyV = anisotropyMat * normalize( 2.0 * anisotropyPolar.rg - vec2( 1.0 ) ) * anisotropyPolar.b;',
+     // Keep the length of the filtered direction. In a mip with disagreeing
+     // directions, normalizing the near-zero vector would restore a sharp glint.
+     'vec2 anisotropyV = anisotropyMat * (2.0 * anisotropyPolar.rg - 1.0) * anisotropyPolar.b;')
     .replace('material.roughness += geometryRoughness;',`
      #ifdef USE_NORMALMAP_TANGENTSPACE
       vec3 dxNormal=dFdx(mapN),dyNormal=dFdy(mapN);
@@ -143,6 +147,15 @@ export class MaterialBinding {
      material.roughness+=geometryRoughness;`)
     .replace('material.anisotropy = saturate( material.anisotropy );',
      'material.anisotropy=saturate(material.anisotropy*(1.-.72*bevelFootprint));')
+    .replace('material.anisotropy = length( anisotropyV );',`
+     // Face-applied brushing and weave stop at the cut sides of the stock. UV
+     // charts on those narrow walls can alternate orientation on each triangle.
+     if(faceGrain>.5){
+      vec3 stockNormal=cross(dFdx(vStock),dFdy(vStock));
+      float face=stockNormal.z*stockNormal.z/max(dot(stockNormal,stockNormal),1.e-18);
+      anisotropyV*=smoothstep(.06,.68,face);
+     }
+     material.anisotropy = length( anisotropyV );`)
     .replace('texture2D( clearcoatMap, vClearcoatMapUv ).x','volumeData.r')
     .replace('texture2D( iridescenceMap, vIridescenceMapUv ).r','filmData.r')
     .replace('texture2D( iridescenceThicknessMap, vIridescenceThicknessMapUv ).g','filmData.g');
@@ -150,6 +163,14 @@ export class MaterialBinding {
     .replace('texture2D( transmissionMap, vTransmissionMapUv ).r','volumeData.r')
     .replace('texture2D( thicknessMap, vThicknessMapUv ).g','volumeData.g');
    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',physical);
+   const environment=THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
+    'bentNormal = normalize( cross( bentNormal, bitangent ) );',`
+     // Looking along the grain leaves its projection undefined. Return smoothly
+     // to the surface normal there instead of amplifying a near-zero direction.
+     vec3 projected=cross(bentNormal,bitangent);
+     float projection=dot(projected,projected);
+     bentNormal=mix(normal,projected*inversesqrt(max(projection,1.e-7)),smoothstep(.0001,.018,projection));`);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',environment);
    shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',metallic);
    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
     #include <normal_fragment_begin>
@@ -211,7 +232,7 @@ export class MaterialBinding {
      totalDiffuse+=optical.r*pbrScatter*(.20+cloud)*illumination*(.49+.51*rim);
     #endif`);
   };
-  this.material.customProgramCacheKey=()=> studioOnly?'memento-studio-80':'memento-pbr-80';
+  this.material.customProgramCacheKey=()=> studioOnly?'memento-studio-82':'memento-pbr-82';
   this.hardware=knife==='TRIS'&&role==='metals'?this.material.clone():null;
   this.renderMaterials=this.hardware?[this.material,this.hardware]:[this.material];
  }
@@ -249,6 +270,8 @@ export class MaterialBinding {
    const prepared=level==='web'?this.webPresets[finish.color*6+finish.style]:undefined;
    const {paths,base,normal,orm,optics,direction,curvature,timber}=prepared??this.resolve(finish,level);
    const s=finish.style;
+   const pattern=directions[knife][role][s]?.[0];
+   this.detail.faceGrain.value=!paths.override?.direction&&(pattern==='Axial'||pattern==='Twill')?1:0;
    const film=knife==='VERTEX'&&!(role==='handle'&&s===5);
    const resin=knife==='TRIS'&&role!=='blade';
    const polishedResin=resin&&(role==='handle'?[1,2,4,5].includes(s):[0,2].includes(s));

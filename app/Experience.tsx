@@ -125,7 +125,7 @@ export default function Experience(){
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
  const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="81" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="82" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>

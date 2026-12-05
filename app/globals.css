@@ -65,7 +65,7 @@ h1,h2,h3,p{margin:0}
 }
 .brand-rail {top:var(--top);z-index:3}
 .brand {width:100%;min-height:var(--brand-height);display:grid;align-items:center;pointer-events:auto}
-.experience .brand:focus-visible {outline:1px solid var(--ring-ink);outline-offset:1px}
+.brand:focus-visible .wordmark {opacity:.72}
 .wordmark {display:flex;align-items:center;justify-content:space-between;width:100%}
 .wordmark img {display:block;width:9px;height:9px}
 
@@ -122,21 +122,30 @@ h1,h2,h3,p{margin:0}
  -webkit-mask-image:var(--veil-mask);mask-image:var(--veil-mask);
 }
 .top-veil {
- top:0;height:min(var(--readout-top),calc(var(--top) + var(--brand-height) + clamp(6px,1.6dvh,18px)));
+ top:0;height:min(calc(var(--readout-top) + clamp(8px,2dvh,16px)),calc(var(--top) + var(--brand-height) + clamp(20px,4dvh,44px)));
+ --fade:calc(100% - var(--top));
  --veil-mask:linear-gradient(to bottom,
-  black min(calc(var(--top) + .52 * var(--brand-height)),calc(var(--top) + .63 * (100% - var(--top)))),
-  rgba(0,0,0,.65) calc(var(--top) + .79 * (100% - var(--top))),transparent 100%);
+  black calc(var(--top) + .18 * var(--fade)),
+  rgba(0,0,0,.97) calc(var(--top) + .29 * var(--fade)),
+  rgba(0,0,0,.84) calc(var(--top) + .42 * var(--fade)),
+  rgba(0,0,0,.61) calc(var(--top) + .54 * var(--fade)),
+  rgba(0,0,0,.35) calc(var(--top) + .66 * var(--fade)),
+  rgba(0,0,0,.14) calc(var(--top) + .78 * var(--fade)),
+  rgba(0,0,0,.025) calc(var(--top) + .90 * var(--fade)),transparent 100%);
  background:rgba(8,9,10,.34);
 }
 .bottom-veil {
  bottom:0;
  --veil-lead:clamp(22px,3.8dvh,42px);
- --veil-mask:linear-gradient(to bottom,transparent,rgba(0,0,0,.38) var(--veil-lead),
-  rgba(0,0,0,.86) calc(var(--veil-lead) + var(--action-height) / 2),
-  black calc(var(--veil-lead) + var(--action-height)));
+ --ramp:min(calc(var(--veil-lead) + var(--action-height)),calc(.55 * (100% - var(--foot))));
+ --veil-mask:linear-gradient(to bottom,transparent,rgba(0,0,0,.055) calc(.16 * var(--ramp)),
+  rgba(0,0,0,.36) calc(.41 * var(--ramp)),rgba(0,0,0,.80) calc(.69 * var(--ramp)),
+  rgba(0,0,0,.97) calc(.87 * var(--ramp)),black var(--ramp));
  height:calc(var(--veil-lead) + var(--foot) + var(--nav-height) + var(--panel-height) + var(--action-height) + 2 * var(--dock-gap));
+ transition:height .48s cubic-bezier(.30,.06,.22,1),backdrop-filter .42s ease;
  background:linear-gradient(to bottom,rgba(10,11,13,.16),rgba(10,11,13,.47));
 }
+.experience[data-section=stage] .bottom-veil {height:calc(var(--foot) + var(--nav-height))}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
  .top-veil {
   background:rgba(8,9,10,.08);
@@ -167,25 +176,23 @@ h1,h2,h3,p{margin:0}
 .hud-layer[aria-hidden=true] {visibility:hidden}
 .hud-layer button,.hud-layer input,.hud-layer label {pointer-events:auto}
 .hud-layer[inert] * {pointer-events:none!important}
-/* Both banks terminate at the visible outside edges of the navigation tiles.
- * Smaller tracks leave the free space in the middle of the rail. */
+/* Use the same centre-to-centre pitch as the five evenly spaced navigation buttons.
+   The middle track runs from the 2–3 midpoint to the 3–4 midpoint on every screen. */
 .hud-panel {position:absolute;inset:0 calc((var(--nav-hit) - var(--nav-mark)) / 2);display:grid;
- grid-template-columns:repeat(2,var(--bank-width));justify-content:space-between;align-items:end}
+ grid-template-columns:minmax(0,1fr) calc((var(--ui-width) - var(--nav-hit)) / 4) minmax(0,1fr);
+ align-items:center}
+.hud-panel > .control-group:last-child {grid-column:3}
 .control-group {min-width:0}
 .panel-title {display:flex;align-items:center;justify-content:space-between;white-space:nowrap;height:var(--label-height);
  font:400 var(--label-size)/var(--label-height) var(--ui);letter-spacing:0;color:var(--ring-pale)}
 .choice-grid,.view-row,.lighting-grid {
- display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:var(--row-height);
- margin:calc(var(--option-gap) / 2) 0 0}
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:min(var(--row-height),calc(var(--swatch) + 7px));
+ margin:min(calc(var(--option-gap) / 2),5px) 0 0}
 .choice,.view-row button,.lighting-grid button {position:relative;display:grid;place-items:center;width:100%;height:100%;filter:none}
 .control-group button:nth-child(3n+1) {justify-items:start}
 .control-group button:nth-child(3n) {justify-items:end}
-/* Keyboard focus has its own small mark beneath the symbol. */
-.control-dock button:focus-visible::after,.knife-nav button:focus-visible::after {
- content:"";position:absolute;left:50%;bottom:0;width:10px;height:3px;transform:translateX(-50%);
- background:var(--ring-light);clip-path:polygon(2px 0,100% 0,calc(100% - 2px) 100%,0 100%);pointer-events:none}
-.control-group button:nth-child(3n+1):focus-visible::after {left:calc(var(--swatch) / 2)}
-.control-group button:nth-child(3n):focus-visible::after {left:calc(100% - var(--swatch) / 2)}
+/* Use the existing symbol for keyboard focus; press and selection retain their own state. */
+.control-dock button:focus-visible svg,.choice:focus-visible .sample {opacity:.72}
 .sample-outline {display:block;position:relative;width:var(--swatch);aspect-ratio:1;background:color-mix(in srgb,var(--ring-pale) 62%,#242628)}
 .sample {position:absolute;inset:1px;display:block;background-color:#55585b}
 .sample.atlas {background-image:url('/ui/catalogue-v78.webp');background-size:600% 3000%;background-repeat:no-repeat}
@@ -298,7 +305,6 @@ h1,h2,h3,p{margin:0}
 }
 @media(forced-colors:active) {
  .atmospheric-title,.price,.price > span {background:none;color:CanvasText}
- .control-dock button:focus-visible::after,.knife-nav button:focus-visible::after {background:Highlight;forced-color-adjust:none}
  .chapter-button[aria-current=step],.chapter-button:focus-visible {color:Highlight}
  .chapter-button {color:ButtonText}
  .chapter-button svg,.technical-hud svg,.knife-nav svg {forced-color-adjust:none}
@@ -312,7 +318,6 @@ h1,h2,h3,p{margin:0}
 
 /* The empty middle track remains reserved in Home. Equal row gaps centre both edit banks. */
 .control-dock {grid-template-rows:var(--action-height) var(--panel-height) var(--nav-height);row-gap:var(--dock-gap)}
-.hud-panel {align-items:center}
 .shuffle-action svg {width:27px;height:27px}
 .experience {--dock-gap:clamp(7px,1.35dvh,17px);--foot:max(clamp(8px,2.1dvh,22px),calc(env(safe-area-inset-bottom) + 5px));
  --ring-line:min(64.5dvh,calc(100% - var(--foot) - var(--nav-height) - var(--panel-height) - var(--action-height) - 22px))}
@@ -331,19 +336,6 @@ h1,h2,h3,p{margin:0}
 
 @media (pointer:coarse) and (min-width:360px) and (min-height:650px) {
  .experience {--bank-width:min(132px,calc((var(--ui-width) - 25px)/2));--row-height:44px;--swatch:28px}
-}
-/* The reserved middle track determines the camera and both navigation rows. Compact only
-   the grids inside that track, keeping the original swatches, type and navigation margins. */
-@media (max-width:767px), (pointer:coarse) and (max-width:1024px) {
- .hud-panel {
-  --edit-gap:clamp(4px,1.85vw,8px);
-  grid-template-columns:repeat(2,min(var(--bank-width),calc(3 * var(--swatch) + 2 * var(--edit-gap))));
-  justify-content:center;column-gap:clamp(16px,5vw,26px);
- }
- .hud-panel :is(.choice-grid,.view-row,.lighting-grid) {
-  grid-auto-rows:min(var(--row-height),calc(var(--swatch) + 7px));
-  margin-top:min(calc(var(--option-gap) / 2),5px);
- }
 }
 @media (max-height:500px) and (orientation:landscape) {
  .bottom-veil {--veil-lead:18px}

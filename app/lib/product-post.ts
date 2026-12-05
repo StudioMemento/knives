@@ -23,44 +23,50 @@ const fragment = `
   float luma = contrast(center);
   #ifdef NATIVE_COVERAGE
    float variation = fwidth(luma);
-   // MSAA already integrated geometric coverage. Empty pixels and flat interiors need no taps.
    float coverageChange = fwidth(center.a);
-   if (center.a == 0. || (variation < .017 && coverageChange < .001 && center.a >= .999)) return center;
+   if (variation < .017 && coverageChange < .001 && (center.a == 0. || center.a >= .999)) return center;
   #endif
   vec4 nw = texture2D(beauty, uv + vec2(-pixel.x, pixel.y));
   vec4 ne = texture2D(beauty, uv + pixel);
   vec4 sw = texture2D(beauty, uv - pixel);
   vec4 se = texture2D(beauty, uv + vec2(pixel.x, -pixel.y));
-  #ifdef NATIVE_COVERAGE
-   if (center.a < .999 || min(min(nw.a, ne.a), min(sw.a, se.a)) < .999) {
-    // Smooth only the covered colour along the silhouette, leaving the sample mask
-    // intact. This also applies to a chamfer which borders an actual hole.
-    vec2 tangent = vec2((sw.a + se.a) - (nw.a + ne.a), (nw.a + sw.a) - (ne.a + se.a));
-    float size = max(abs(tangent.x), abs(tangent.y));
-    vec4 nearEdge = .25 * (nw + ne + sw + se);
-    if (size > .025) {
-     vec2 offset = .85 * pixel * tangent / size;
-     nearEdge = .5 * (texture2D(beauty, uv - offset) + texture2D(beauty, uv + offset));
-    }
-    if (nearEdge.a > .001) center.rgb = mix(center.rgb, nearEdge.rgb * (center.a / nearEdge.a), .60);
-    return center;
+  vec4 corners = .25 * (nw + ne + sw + se);
+  if (center.a < .999 || min(min(nw.a, ne.a), min(sw.a, se.a)) < .999) {
+   // Follow the contour to fill the steps between discrete MSAA coverage levels.
+   // Averaging premultiplied samples keeps fine metal rims and holes transparent.
+   vec2 tangent = vec2(sw.a + se.a - nw.a - ne.a, ne.a + se.a - nw.a - sw.a);
+   float extent = max(abs(tangent.x), abs(tangent.y));
+   vec4 edge = corners;
+   if (extent > .025) {
+    vec2 offset = pixel * tangent / extent;
+    edge = .5 * (texture2D(beauty, uv - offset) + texture2D(beauty, uv + offset));
    }
-  #endif
+   vec4 resolved = mix(center, edge, .65);
+   #ifdef NATIVE_COVERAGE
+    // At a corner the neighbours may describe a different contour. Keep the
+    // correction within half a hardware coverage step to preserve narrow gaps.
+    float halfStep = .5 / float(NATIVE_COVERAGE);
+    float alpha = clamp(resolved.a, center.a - halfStep, center.a + halfStep);
+    return vec4(resolved.rgb * (alpha / max(resolved.a, .00001)), alpha);
+   #else
+    return resolved;
+   #endif
+  }
   vec4 l = vec4(contrast(nw), contrast(ne), contrast(sw), contrast(se));
   float lo = min(luma, min(min(l.x, l.y), min(l.z, l.w)));
   float hi = max(luma, max(max(l.x, l.y), max(l.z, l.w)));
   if (hi - lo < max(.035, hi * .075)) return center;
 
-  vec2 tangent = vec2((l.z + l.w) - (l.x + l.y), (l.x + l.z) - (l.y + l.w));
+  vec2 tangent = vec2((l.z + l.w) - (l.x + l.y), (l.y + l.w) - (l.x + l.z));
   float gradient = max(abs(tangent.x), abs(tangent.y));
   if (gradient < .15 * (hi - lo)) {
    // A narrow glint or an isolated sample has no reliable edge direction.
-   return mix(center, .25 * (nw + ne + sw + se), .48);
+   return mix(center, corners, .58);
   }
   vec2 offset = .72 * pixel * tangent / gradient;
   vec4 along = .5 * (texture2D(beauty, uv - offset) + texture2D(beauty, uv + offset));
   float impulse = abs(luma - dot(l, vec4(.25))) / (hi - lo);
-  return mix(mix(center, along, .78), .25 * (nw + ne + sw + se), .36 * smoothstep(.22, .82, impulse));
+  return mix(mix(center, along, .78), corners, .48 * smoothstep(.22, .82, impulse));
  }
 
  // Resolve each surface against its own coverage. Tone mapping the mixture of an HDR
@@ -102,7 +108,7 @@ export function createProductPost(renderer: THREE.WebGLRenderer, studioOnly: boo
  };
  const material = new THREE.ShaderMaterial({
   uniforms, vertexShader: vertex, fragmentShader: fragment,
-  defines: samples ? {NATIVE_COVERAGE: 1} : {},
+  defines: samples ? {NATIVE_COVERAGE: samples} : {},
   depthTest: false, depthWrite: false, blending: THREE.NoBlending,
  });
  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);

@@ -146,29 +146,23 @@ export function createLightStage(frontLayer=3,studioOnly=false){
     // Keep at least one display pixel of coverage on the far side of the ellipse.
     float halfWidth=max(.016/foot,.58*displayRatio);
     float stripe=1.-smoothstep(max(0.,halfWidth-.59),halfWidth+.59,distanceToSlot/foot);
-    float channel=1.-smoothstep(.038-foot*.5,.072+foot*.5,distanceToSlot);
-    float shoulderWidth=max(.020,foot*.72);
-    float shoulder=(distanceToSlot-.080)/shoulderWidth;
-    float lip=exp(-.5*shoulder*shoulder)*min(1.,.020/shoulderWidth);
+    float diffuserWidth=sqrt(.052*.052+.36*foot*foot);
+    float diffuser=.052/diffuserWidth*exp(-.5*d*d/(diffuserWidth*diffuserWidth));
     vec2 ray=toEye.xz/max(toEye.y,.01);
     float facing=dot(ground/max(radius,.001),ray/max(length(ray),.001));
-    float bevelLight=.48+.34*facing*clamp(d/max(foot,.01),-1.,1.);
 
-    // The receiving floor has a dark slot, a narrow bevel and a broad satin bounce.
+    // Both sides of the flush diffuser receive light from the same aperture.
     float enclosure=exp(-radius*radius/112.);
     vec2 wash=(ground-vec2(-2.8,.8))*vec2(.38,.23);
     vec3 graphite=vec3(.012,.015,.019)*(.64+.36*enclosure)
                 +vec3(.014,.015,.017)*exp(-dot(wash,wash));
-    float aggregate=texture2D(grain,ground*vec2(.12,.19)).r-.5;
-    float tooth=texture2D(grain,ground*vec2(.65,.94)+.39).r-.5;
-    float bounce=.146*exp(-7.2*distanceToSlot)+.043*exp(-1.85*d*d);
-    vec3 surface=(graphite+ink*power*bounce)*(1.+.38*aggregate+.22*tooth)*(1.-.86*channel)
-                +ink*power*(.085*bevelLight*lip);
+    float aggregate=texture2D(grain,ground*vec2(.48,.76)).r-.5;
+    float tooth=texture2D(grain,ground*vec2(2.6,3.76)+.39).r-.5;
+    float bounce=.16*exp(-7.2*distanceToSlot)+.043*exp(-1.85*d*d);
+    vec3 surface=(graphite+ink*power*bounce)*(1.+.26*aggregate+.16*tooth)+ink*power*.29*diffuser;
     float baseAlpha=.62*enclosure;
     vec3 floorColor=sRGBTransferOETF(vec4(surface,1.)).rgb;
-    vec3 ringColor=sRGBTransferOETF(vec4(mix(ink,vec3(1.),.14)*.84*power,1.)).rgb;
-    vec3 color=mix(floorColor*baseAlpha,ringColor,stripe);
-    float opacity=mix(baseAlpha,1.,stripe);
+    vec3 ringColor=sRGBTransferOETF(vec4(mix(ink,vec3(1.),.58)*(.45+.53*sqrt(power)),1.)).rgb;
 
     // Light spreads away from the aperture as it rises. Both layers stay in stage
     // coordinates and are composited behind the product, including during a close-up.
@@ -176,8 +170,10 @@ export function createLightStage(frontLayer=3,studioOnly=false){
     float density=texture2D(grain,(ground+ray*.22)*vec2(.009,.013)+.61).r;
     float mistAlpha=mist*(.80+.42*density)*(.82-.18*facing)*sqrt(power);
     vec3 airColor=sRGBTransferOETF(vec4(mix(ink,vec3(.84,.87,.91),.22)*.45,1.)).rgb;
-    color=mix(color,airColor,mistAlpha);
-    opacity=mix(opacity,1.,mistAlpha);
+    vec3 color=mix(floorColor*baseAlpha,airColor,mistAlpha);
+    float opacity=mix(baseAlpha,1.,mistAlpha);
+    color=mix(color,ringColor,stripe);
+    opacity=mix(opacity,1.,stripe);
     gl_FragColor=vec4(color/max(opacity,.00001),opacity);
    }`});
  // A single continuous surface prevents depth fighting between the lip and emitter.
