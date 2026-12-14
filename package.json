@@ -1,14 +1,15 @@
 {
   "name": "knifeshowroom",
-  "version": "0.80.0",
+  "version": "0.84.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/preview.mjs",
     "check": "tsc --noEmit",
-    "test": "node scripts/check-experience.mjs && node tools/assets/check-runtime-sampling.mjs && node scripts/check-presentation.mjs && node scripts/check-cinematic.mjs && node scripts/check-stage.mjs && node scripts/check-pbr.mjs && node scripts/check-mesh-lod.mjs && node scripts/check-orbital-stage.mjs"
+    "test": "node scripts/check-experience.mjs && node tools/assets/check-runtime-sampling.mjs && node scripts/check-presentation.mjs && node scripts/check-cinematic.mjs && node scripts/check-stage.mjs && node scripts/check-pbr.mjs && node scripts/check-mesh-lod.mjs && node scripts/check-orbital-stage.mjs && node tools/assets/v84/audit.mjs v84 && node scripts/check-polish.mjs",
+    "models": "node tools/assets/v84/export.mjs && node tools/assets/shot-outlines.mjs && node tools/assets/v84/audit.mjs v84 tools/assets/v84/quality.json"
   },
   "engines": {
     "node": "24.x"
@@ -26,5 +27,8 @@
     "tailwindcss": "4.2.1",
     "three": "^0.185.1",
     "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "meshoptimizer": "1.1.1"
   }
 }

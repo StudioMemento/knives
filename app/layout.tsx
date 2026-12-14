@@ -10,7 +10,7 @@ const startup=`(()=>{
  addEventListener('error',event=>{if(event.target instanceof HTMLScriptElement&&event.target.src)root.dataset.scriptFailure=new URL(event.target.src).pathname.split('/').pop();else if(event.message)root.dataset.startupError=event.message.slice(0,160);},true);
  addEventListener('unhandledrejection',event=>{root.dataset.startupError=String(event.reason?.message||event.reason).slice(0,160);});
  setTimeout(()=>{
-  if(document.querySelector('canvas.stage')?.dataset.boot)return;
+  if(document.querySelector('canvas.stage')?.dataset.boot||document.querySelector('.still-gallery'))return;
   const notice=document.getElementById('startup-recovery');if(notice)notice.hidden=false;
  },20000);
 })();`;

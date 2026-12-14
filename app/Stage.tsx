@@ -15,12 +15,13 @@ import {HERO_PERIOD} from './lib/choreography';
 import {MotionValue} from './lib/motion';
 import {createLightStage,STAGE_COLORS} from './lib/lighting';
 import {LIGHT_PRESETS,type LightPreset} from './lib/light-presets';
-import {createProductPost} from './lib/product-post';
+import {createProductPost,assemblyAO} from './lib/product-post';
 import {bindGestures} from './lib/gestures';
 import {MaterialBinding,TextureBank} from './lib/materials';
 import {SURFACES} from './lib/catalogue';
 import {loadStudioMaps} from './lib/studio-maps';
-import {compactCatalogue,uploadCatalogue} from './lib/catalogue-textures';
+import {uploadRelief} from './lib/relief';
+import {compactCatalogue,constrainedLink,finishStream} from './lib/catalogue-textures';
 import {SWITCH_SECONDS,switchPose} from './lib/model-transition';
 import {KNIVES,mod,clamp,smooth,sectionAt,hasManualRotation,resetView,type DemoState,type ModelMeta,type Surface} from './lib/state';
 
@@ -29,7 +30,7 @@ type Props={
  onError:(message:string)=>void;onInteract:()=>void;onChapter:(target:number)=>void;
 };
 type Rig={
- meta:ModelMeta;group:THREE.Group;content:THREE.Group;scene:THREE.Group;mixer:THREE.AnimationMixer;open:THREE.AnimationAction;
+ maps:TextureBank;meta:ModelMeta;group:THREE.Group;content:THREE.Group;scene:THREE.Group;mixer:THREE.AnimationMixer;open:THREE.AnimationAction;
  parts:ExplodedPart[];meshes:THREE.Mesh[];materials:Record<Surface,MaterialBinding>;surfaceKeys:Record<Surface,number>;poseApplied:boolean;
  fold:number;explosion:number;compact:number;shots:Frame[];details:Record<'clip'|'screw',InspectionPart>;
  lod:MeshDetail;hardware:ProductBatches;
@@ -45,13 +46,13 @@ export default function Stage({state,...callbacks}:Props){
   if(!canvas.current||!surface.current)return;
   const input=surface.current,s=state.current;s.ready=[];const element=canvas.current;element.dataset.boot='mounted';
   let dead=false,raf=0,renderer:THREE.WebGLRenderer;
-  try{renderer=new THREE.WebGLRenderer({canvas:element,antialias:false,alpha:true,powerPreference:'high-performance'});}catch{props.current.onError('WebGL is unavailable. Open the showroom in a browser with graphics acceleration enabled.');return;}
+  try{renderer=new THREE.WebGLRenderer({canvas:element,antialias:false,alpha:true,powerPreference:'high-performance'});}catch{props.current.onError('Still view. Enable WebGL 2 for interactive 3D.');return;}
   const compact=compactCatalogue(renderer);
   renderer.shadowMap.enabled=!compact;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.info.autoReset=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.setClearColor('#000000',0);renderer.autoClear=false;
   const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(34,1,.05,80);camera.position.set(0,0,CAMERA_DISTANCE);
   const post=createProductPost(renderer,compact);
-  const textures=new TextureBank();
+  const shared=new TextureBank();
   const productGroup=new THREE.Group();scene.add(productGroup);
   let current:Rig|undefined;
   const rigs=new Map<number,Rig>();
@@ -65,8 +66,8 @@ export default function Stage({state,...callbacks}:Props){
    if(id===appliedPreset)return;
    const setup=LIGHT_PRESETS[id];
    scene.environment=environments.get(id)!;
-   scene.environmentRotation.y=setup.environment.yaw;
-   environmentPower=setup.environment.intensity;
+   scene.environmentRotation.y=setup.environment.yaw+Math.atan2(camera.matrixWorld.elements[8],camera.matrixWorld.elements[10]);
+   environmentPower=setup.environment.intensity*(compact?1.12:1);
    lightStage.setPreset(id);
    appliedPreset=id;invalidateGeometry();
   }
@@ -75,7 +76,7 @@ export default function Stage({state,...callbacks}:Props){
   function release(rig:Rig){
    rig.group.removeFromParent();
    rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.scene);rig.hardware.dispose();rig.lod.dispose();
-   for(const material of Object.values(rig.materials))material.dispose();
+   for(const material of Object.values(rig.materials))material.dispose();rig.maps.dispose();
   }
   function display(rig:Rig){
    current?.group.removeFromParent();
@@ -84,7 +85,7 @@ export default function Stage({state,...callbacks}:Props){
    invalidateGeometry();
   }
   const getRole=(mesh:THREE.Mesh):Surface=>{const mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;const name=String(mesh.userData.materialRole||mat.name||mesh.name).toLowerCase();return name.includes('blade')?'blade':name.includes('handle')?'handle':'metals';};
-  async function load(index:number):Promise<Rig|undefined>{
+  async function load(index:number,textures:TextureBank):Promise<Rig|undefined>{
    const meta=metas.find(m=>m.id===KNIVES[index]);if(!meta)throw Error('Missing model manifest for '+KNIVES[index]);
    const bytes=await files.read(meta);
    if(dead)return;
@@ -126,12 +127,13 @@ export default function Stage({state,...callbacks}:Props){
     if(knife==='VERTEX'&&mesh.userData.surface==='blade')materials.blade.setPlateAxis(bindMatrix);
     lod.register(mesh,bindMatrix);
    }
-   const rig:Rig={meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,materials,surfaceKeys,poseApplied:false,lod,hardware:new ProductBatches(gltf.scene,meshes,compact&&knife==='TRIS'),
+   const rig:Rig={maps:textures,meta,group,content,scene:gltf.scene,mixer,open,parts,meshes,materials,surfaceKeys,poseApplied:false,lod,hardware:new ProductBatches(gltf.scene,meshes,compact&&knife==='TRIS'),
     fold:0,explosion:0,compact:compactExplosion(parts,DISPLAY*STATION_SCALE),shots:[],details:inspectionParts(gltf.scene,meshes,meta.focusPoints.handle[2])};
    return rig;
   }
   const manifestAbort=new AbortController();
   const signal=manifestAbort.signal;
+  const stream=finishStream(renderer,compact,signal);
   const warmCamera=new THREE.PerspectiveCamera(42,1,.05,80);
   warmCamera.position.z=7;warmCamera.layers.set(FRONT);warmCamera.updateMatrixWorld();
   const warmTarget=new THREE.WebGLRenderTarget(32,32);
@@ -151,7 +153,7 @@ export default function Stage({state,...callbacks}:Props){
      for(const role of SURFACES)rig.materials[role].select({color,style},'web');check();
      const signature=SURFACES.map(role=>{
       const m=rig.materials[role].material;
-      return [!!m.anisotropyMap,!!m.iridescenceMap,!!m.clearcoatMap,!!m.transmissionMap].join(',');
+      return [!!m.anisotropyMap,!!m.iridescenceMap,m.clearcoat>0,!!m.clearcoatMap,!!m.transmissionMap].join(',');
      }).join('/');
      if(seen.has(signature))continue;
      seen.add(signature);
@@ -176,26 +178,74 @@ export default function Stage({state,...callbacks}:Props){
     }
    }finally{gl.deleteSync(fence);}
   }
+  // The texture cache has a hard upper bound. Only the current model and
+  // its closest neighbours stay resident. Discard evicted GPU and CPU maps.
+  const limit=compact?2:3;
+  const smallLink=constrainedLink();
+  const recent=new Map<number,number>(),retry=new Map<number,number>();
+  let loading=-1,preloadAt=Infinity,serial=0;
+  function trim(wanted:number){
+   while(rigs.size>=limit){
+    const eligible=[...rigs.keys()].filter(k=>k!==s.selected&&k!==wanted);
+    const victim=eligible.sort((a,b)=>(recent.get(a)??0)-(recent.get(b)??0))[0];
+    if(victim===undefined)break;
+    release(rigs.get(victim)!);rigs.delete(victim);s.ready=s.ready.filter(i=>i!==victim);
+   }
+  }
+  async function prepareOne(index:number,first=false){
+   const maps=new TextureBank(shared);
+   const meta=metas.find(m=>m.id===KNIVES[index])!;
+   let rig:Rig|undefined,accepted=false;
+   try{
+    const pending:Promise<unknown>[]=[files.read(meta),stream.load(meta.id,maps,first?t=>props.current.onProgress(4+78*t):undefined)];
+    if(first)pending.push(uploadRelief(renderer,shared,signal),loadStudioMaps(renderer,compact,signal).then(pool=>{
+     if(dead){for(const t of pool.values())t.dispose();return;}
+     environments=pool;applyStudio(s.lightPreset);
+    }));
+    const settled=await Promise.allSettled(pending);
+    for(const r of settled)if(r.status==='rejected')throw r.reason;
+    signal.throwIfAborted();rig=await load(index,maps);if(!rig||dead)return;
+    if(first){
+     props.current.onProgress(84);await warmRig(rig,index);
+     signal.throwIfAborted();props.current.onProgress(98);await waitForGPU();
+    }else{
+     // Never attach a warming product to the visible scene.
+     await rig.lod.prepare(true);signal.throwIfAborted();
+     rig.lod.update(homeDetail,performance.now());
+     await rig.hardware.warm(homeDetail);signal.throwIfAborted();
+     frameShots(rig);
+     if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(rig.group,warmCamera,scene);
+    }
+    signal.throwIfAborted();
+    rigs.set(index,rig);accepted=true;s.ready=[...rigs.keys()];
+    recent.set(index,++serial);retry.delete(index);
+    if(first)display(rig);
+   }finally{
+    if(!accepted){if(rig)release(rig);else maps.dispose();}
+   }
+  }
+  function queue(index:number,now:number) {
+   if(loading!==-1||rigs.has(index)||now<(retry.get(index)??0))return;
+   trim(index);loading=index;
+   void prepareOne(index).catch(error=>{
+    if(dead)return;
+    retry.set(index,performance.now()+4500);
+    if(s.knifeDestination!==null&&mod(s.knifeDestination)===index){
+     s.knifeDestination=null;hold=0;
+     host.dataset.loadError='true';
+    }
+    console.warn('Product download deferred',KNIVES[index],error);
+   }).finally(()=>{loading=-1;preloadAt=performance.now()+750;});
+  }
   async function prepareCollection(){
    try{
-    const response=await fetch('/models/v75/manifest.json',{signal});
+    const response=await fetch('/models/v84/manifest.json',{signal});
     if(!response.ok)throw Error('Could not read the model manifest');
     metas=(await response.json()).models;signal.throwIfAborted();
-    // Download compact model streams while the finished surface maps upload in workers.
-    await Promise.all([Promise.all(metas.map(meta=>files.read(meta))),
-     loadStudioMaps(renderer,compact,signal).then(maps=>{if(dead){for(const t of maps.values())t.dispose();return;}environments=maps;applyStudio(s.lightPreset);}),
-     uploadCatalogue(renderer,textures,compact,signal,
-     (done,total)=>{if(!dead)props.current.onProgress(3+65*done/total);})]);
-    signal.throwIfAborted();
-    for(let i=0;i<KNIVES.length;i++){
-     const rig=await load(i);if(!rig||dead)return;
-     rigs.set(i,rig);await warmRig(rig,i);signal.throwIfAborted();
-     props.current.onProgress(68+30*(i+1)/KNIVES.length);
-    }
-    files.clear();await waitForGPU();signal.throwIfAborted();
-    display(rigs.get(s.selected)!);s.ready=KNIVES.map((_,i)=>i);
-   }catch(error){if(!dead){console.error(error);props.current.onError('The 3D collection could not be loaded. Please try again.');}}
+    await prepareOne(s.selected,true);
+   }catch(error){if(!dead){console.error(error);props.current.onError('Still view. The 3D collection could not be loaded.');}}
   }
+  let pixelBudget=1,qualitySamples=0,qualityElapsed=0,resizeCooldown=0;
   let width=0,height=0,portrait=false,homeDetail=true,viewHeight=5.81,viewWidth=10.3;
   const host=element.parentElement!;
   const rimAnchor=host.querySelector<HTMLElement>('.ring-anchor')!;
@@ -215,13 +265,16 @@ export default function Stage({state,...callbacks}:Props){
    const changed=w!==width||h!==height;
    if(changed){
     width=w;height=h;portrait=h>w;
-    const pixels=compact?1650000:3550000;
-    renderer.setPixelRatio(Math.min(Math.max(compact?1:1.15,devicePixelRatio),portrait?2.25:2,Math.sqrt(pixels/(w*h))));
+    const pixels=(compact?1460000:3240000)*pixelBudget;
+    appliedPreset=null;
+    renderer.setPixelRatio(Math.min(Math.max(compact?1:1.06,devicePixelRatio)*Math.sqrt(pixelBudget),portrait?2.25:2,Math.sqrt(pixels/(w*h))));
     const ratio=renderer.getPixelRatio(),lengthPx=Math.hypot(w,h)*HERO_DIAGONAL;
-    // The audited Stage meshes deviate by at most 0.44 sampled pixels per 1024 pixels of product length.
-    homeDetail=compact?lengthPx*ratio*.44/1024>Math.min(.5*ratio,.9):lengthPx>=640;
+    // Pick a level from projected size, independent of the FPS estimator.
+    homeDetail=lengthPx*ratio*.365/1024>(compact?.65:.47);
     renderer.setSize(w,h,false);
-    const drawing=renderer.getDrawingBufferSize(new THREE.Vector2());post.resize(drawing.x,drawing.y);
+    const drawing=renderer.getDrawingBufferSize(new THREE.Vector2());post.resize(drawing.x,drawing.y,pixelBudget);
+    element.dataset.msaa=String(post.samples);element.dataset.supersample=post.scale.toFixed(2);
+    element.dataset.resolution=drawing.x+'x'+drawing.y;
     renderer.transmissionResolutionScale=portrait?.55:.72;
    }
    const [left,top,right,bottom]=productArea(w/h);
@@ -282,7 +335,7 @@ export default function Stage({state,...callbacks}:Props){
    focus:(x,y,allowPlane)=>{const p=hitAt(x,y,allowPlane);if(p){s.focus=p.toArray() as [number,number,number];props.current.onInteract();}},
    chapter:target=>props.current.onChapter(target),renderUI:()=>props.current.onInteract(),
   });
-  const lost=(e:Event)=>{e.preventDefault();cancelAnimationFrame(raf);props.current.onError('The graphics session was interrupted. Reload to restore the showroom.');};
+  const lost=(e:Event)=>{e.preventDefault();cancelAnimationFrame(raf);props.current.onError('Still view. The graphics session was interrupted.');};
   element.addEventListener('webglcontextlost',lost);
   const scroll=new MotionValue(),zoom=new MotionValue(1);
   const fold=new MotionValue(),explosion=new MotionValue();
@@ -299,6 +352,7 @@ export default function Stage({state,...callbacks}:Props){
 
   const idleRotation=new THREE.Quaternion(),viewOffset=new THREE.Quaternion(),desiredRotation=new THREE.Quaternion();
   const frame:Frame={position:new THREE.Vector3(),focus:new THREE.Vector3(),rotation:new THREE.Quaternion(),scale:1,closed:0};
+  const viewAnchor=new THREE.Vector3();
   const previousLightAim=new THREE.Vector3(Infinity,Infinity,Infinity);
   const focus=new THREE.Vector3(),offset=new THREE.Vector3(),lastModelMatrix=new THREE.Matrix4();
   const onVisibilityChange=()=>{last=performance.now();};document.addEventListener('visibilitychange',onVisibilityChange);
@@ -314,12 +368,26 @@ export default function Stage({state,...callbacks}:Props){
    s.progress=s.interacting?scroll.value:scroll.step(s.target,dt,8);
    const u=mod(s.progress),chapter=Math.floor(u),blend=smooth(u-chapter);
    const heroWeight=1-smooth(Math.min(u,5-u)),inspectWeight=1-smooth(Math.min(1,Math.abs(u-4)));
-   const auto=host.dataset.uiPending==='false'&&sectionAt(s.target)===0&&heroWeight>.999&&!s.reduced&&!s.paused&&!s.interacting&&s.closed===0&&s.exploded===0&&s.zoom===1&&!hasManualRotation(s);
+   const auto=!smallLink&&host.dataset.uiPending==='false'&&sectionAt(s.target)===0&&heroWeight>.999&&!s.reduced&&!s.paused&&!s.interacting&&s.closed===0&&s.exploded===0&&s.zoom===1&&!hasManualRotation(s);
+   // The GPU fence can finish a frame before React dismisses the loader.
+   // Begin the idle timer only after a fully interactive stage is visible.
+   if(auto&&preloadAt===Infinity)preloadAt=now+940;
    if(auto&&!travel&&s.knifeDestination===null){
     hold=Math.min(HERO_PERIOD,hold+elapsed);
     if(hold>=HERO_PERIOD)s.knifeDestination=s.orbit+1;
    }
-   if(!travel&&s.knifeDestination!==null){
+   const wanted=s.knifeDestination===null?null:mod(s.knifeDestination);
+   const waiting=wanted!==null&&!rigs.has(wanted);
+   if(!travel){
+    if(waiting)queue(wanted!,now);
+    else if(auto&&now>preloadAt){
+     const ahead=mod(s.selected+1);
+     if(!rigs.has(ahead))queue(ahead,now);
+    }
+   }
+   if(host.dataset.fetching!==String(waiting))host.dataset.fetching=String(waiting);
+   if(host.dataset.loadError==='true'&&(waiting||now>preloadAt+3000))delete host.dataset.loadError;
+   if(!travel&&!waiting&&s.knifeDestination!==null){
     const slot=s.knifeDestination;
     if(mod(slot)===s.selected){s.orbit=slot;s.knifeDestination=null;}
     else travel={slot,direction:Math.sign(slot-s.orbit),time:0,swapped:false};
@@ -331,7 +399,7 @@ export default function Stage({state,...callbacks}:Props){
     if(!travel.swapped&&progress>=.5){
      const desired=mod(travel.slot);
      poses[s.selected]={closed:s.closed,exploded:s.exploded,customFold:s.customFold,customExplode:s.customExplode};
-     display(rigs.get(desired)!);s.selected=desired;s.orbit=travel.slot;hold=0;travel.swapped=true;
+     display(rigs.get(desired)!);recent.set(desired,++serial);preloadAt=now+800;s.selected=desired;s.orbit=travel.slot;hold=0;travel.swapped=true;
      if(s.knifeDestination===travel.slot)s.knifeDestination=null;
      Object.assign(s,poses[desired]);resetView(s);s.inspectPose={closed:0,exploded:0};
      if(sectionAt(s.target)===3){s.customFold[2]=0;s.customExplode[2]=1;}
@@ -401,6 +469,10 @@ export default function Stage({state,...callbacks}:Props){
      detailMagnification=THREE.MathUtils.lerp(1,close,inspectWeight);
     }
    }
+   // Reserve space for the projected separation only in the two overview shots.
+   // Preserve the user's macro target, stage position and interactive zoom.
+   const spread=clamp(rig.explosion/Math.max(.000001,rig.compact));
+   if(!s.focus&&!macro)detailMagnification*=1-(.135*heroWeight+.18*inspectWeight)*spread;
    // Chapter shots are composed in model space. Turning the product never
    // recalculates its screen centre or its distance from the lens.
    targetScreen.set(2*frame.position.x/viewWidth,(1-heroWeight)*THREE.MathUtils.lerp(subjectTargetY,Math.min(subjectTargetY,.07),inspectWeight)+2*frame.position.y/viewHeight);
@@ -430,13 +502,29 @@ export default function Stage({state,...callbacks}:Props){
      host.dataset.ringBase=STAGE_COLORS[KNIVES[s.selected]];
      host.style.setProperty('--ring-light','#'+tint.toString(16).padStart(6,'0')); lastRingTint=tint;
     }
+    const contact=assemblyAO(spread);
+    viewAnchor.copy(focus).applyMatrix4(camera.matrixWorldInverse);
+    for(const role of SURFACES)rig.materials[role].setStage(s.lightPreset,viewAnchor,lightStage.color,contact);
+    setMetric('ao',contact.toFixed(3));setMetric('light',s.lightPreset);
     scene.environmentIntensity=environmentPower;
     renderer.info.reset();
     post.render(scene,camera,tint,lightStage.power,FRONT,productRevision,shadowRevision,
-     motion?.edge??0,motion?.side??0,travelDirection);
-   }catch(e){props.current.onError('The scene could not be rendered. Reload to restore the showroom.');cancelAnimationFrame(raf);console.error(e);return;}
+     motion?.edge??0,motion?.side??0,travelDirection,contact,LIGHT_PRESETS[s.lightPreset].key.power>0);
+   }catch(e){props.current.onError('Still view. The 3D scene could not be rendered.');cancelAnimationFrame(raf);console.error(e);return;}
    if(!firstFrame){firstFrame=true;props.current.onProgress(100);}
    props.current.onFrame(s.selected,s.ready.length);
+   // Sustained, visible misses lower the pixel budget. Short stalls and
+   // background tab changes do not force a new allocation.
+   if(!s.reduced&&!s.paused&&now>resizeCooldown&&elapsed>0&&elapsed<.16&&!travel&&!waiting){
+    qualitySamples++;qualityElapsed+=elapsed;
+    if(qualitySamples>=75){
+     const hz=qualitySamples/qualityElapsed;qualitySamples=qualityElapsed=0;
+     const next=hz<32?Math.max(.54,pixelBudget*.76):hz>55?Math.min(1,pixelBudget*1.12):pixelBudget;
+     if(Math.abs(next-pixelBudget)>.024){
+      pixelBudget=next;width=0;resize();resizeCooldown=now+7000;
+     }
+    }
+   }
    frames++;frameWindow+=elapsed;
    if(frameWindow>1){
     element.dataset.fps=String(Math.round(frames/frameWindow));frames=0;frameWindow=0;
@@ -453,7 +541,7 @@ export default function Stage({state,...callbacks}:Props){
    dead=true;cancelAnimationFrame(raf);observer.disconnect();unbind();document.removeEventListener('visibilitychange',onVisibilityChange);
    element.removeEventListener('webglcontextlost',lost);
    manifestAbort.abort();files.clear();for(const rig of rigs.values())release(rig);rigs.clear();warmTarget.dispose();
-   textures.dispose();for(const texture of environments.values())texture.dispose();post.dispose();lightStage.dispose();renderer.dispose();
+   stream.dispose();shared.dispose();for(const texture of environments.values())texture.dispose();post.dispose();lightStage.dispose();renderer.dispose();
   };
  },[state]);
  return <>

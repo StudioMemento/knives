@@ -6,7 +6,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {ConvexHull} from 'three/addons/math/ConvexHull.js';
 import {createExplosion,sampleExplosion,compactExplosion} from '../../app/lib/explosion.ts';
 
-const manifest=JSON.parse(readFileSync('public/models/v75/manifest.json','utf8'));
+const manifest=JSON.parse(readFileSync('public/models/v84/manifest.json','utf8'));
 const outlines={};
 for (const model of manifest.models) {
   const data=readFileSync('public'+model.url);

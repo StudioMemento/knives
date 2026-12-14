@@ -40,7 +40,7 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
   if(cached)return cached.texture;
   const setup:StudioEnvironment = LIGHT_PRESETS[id].environment;
   const studio = new THREE.Scene();
-  studio.background = new THREE.Color(setup.background).lerp(new THREE.Color(.045,.050,.060),id==='studio'?.68:.27);
+  studio.background = new THREE.Color(setup.background).lerp(new THREE.Color(.015,.016,.018),id==='studio'?.42:.08);
   const compact=size===128;
   if(compact){
    const fill=LIGHT_PRESETS[id].fill;
@@ -60,7 +60,7 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
      color.copy(horizon).lerp(elevation>0?sky:ground,Math.abs(elevation)).toArray(colors,i*3);
     }
     dome.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    const surface=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide});
+    const surface=new THREE.MeshBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false,side:THREE.BackSide});
     materials.push(surface);studio.add(new THREE.Mesh(dome,surface));
    }
    for(const box of (compact?[...setup.cards,...capturedLamps(id)]:setup.cards)) {
@@ -72,9 +72,10 @@ export function createStudioEnvironments(renderer:THREE.WebGLRenderer,size=256) 
      vertexShader:'varying vec2 panelUV;void main(){panelUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
      fragmentShader:`varying vec2 panelUV;uniform vec3 radiance;void main(){
       vec2 edge=min(panelUV,1.-panelUV);
-      float silk=smoothstep(0.,.22,edge.x)*smoothstep(0.,.22,edge.y);
+      float silk=smoothstep(0.,.16,edge.x)*smoothstep(0.,.18,edge.y);
+      silk*=.19+.81*smoothstep(.03,.89,panelUV.y);
       gl_FragColor=vec4(radiance,silk);
-     }`,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+     }`,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,
     });
     materials.push(material);
     const card = new THREE.Mesh(plane,material);
@@ -103,6 +104,9 @@ export function createLightStage(frontLayer=3,studioOnly=false){
  group.position.set(0,RAIL.floorY,RAIL.centerZ);
  const ringTint=new THREE.Color(STAGE_COLORS.HYPER);
  const power={value:1};
+ const gel=new THREE.Color();
+ const tints={studio:'#dae6fa',penumbra:'#768ab5',rimlight:'#81ddff',spotlight:'#ffdb9a',pointlight:'#ff8051',dome:'#fff5e3'};
+ let gelMix=0;
  // A small, stationary single-channel tile provides filtered grain at every zoom.
  const tileSize=128,grainData=new Uint8Array(tileSize*tileSize);
  let seed=2753;
@@ -172,7 +176,7 @@ export function createLightStage(frontLayer=3,studioOnly=false){
     float tooth=texture2D(grain,ground*vec2(2.6,3.76)+.39).r-.5;
     float bounce=.16*exp(-7.2*distanceToSlot)+.043*exp(-1.85*d*d);
     vec3 surface=(graphite+ink*power*bounce)*(1.+.26*aggregate+.16*tooth)+ink*power*.29*diffuser;
-    float baseAlpha=.62*enclosure;
+    float baseAlpha=.62*enclosure*mix(.48,1.,smoothstep(.0,.68,power));
     vec3 floorColor=sRGBTransferOETF(vec4(surface,1.)).rgb;
     vec3 ringColor=sRGBTransferOETF(vec4(mix(ink,vec3(1.),.58)*(.45+.53*sqrt(power)),1.)).rgb;
 
@@ -184,7 +188,7 @@ export function createLightStage(frontLayer=3,studioOnly=false){
     vec3 airColor=sRGBTransferOETF(vec4(mix(ink,vec3(.84,.87,.91),.22)*.45,1.)).rgb;
     vec3 color=mix(floorColor*baseAlpha,airColor,mistAlpha);
     float opacity=mix(baseAlpha,1.,mistAlpha);
-    color=mix(color,ringColor,stripe);
+    color=mix(color,ringColor*min(1.,.28+power*1.35),stripe);
     opacity=mix(opacity,1.,stripe);
     // A stationary threshold distributes adjacent display codes across pixels.
     // Sharing it across RGB and alpha keeps neutral fog neutral, even as it fades out.
@@ -212,21 +216,23 @@ export function createLightStage(frontLayer=3,studioOnly=false){
  ground.renderOrder=1;group.add(ground);
  const live=studioOnly?null:createStudioLights(group,frontLayer,r);
  const lightColor=new THREE.Color(STAGE_COLORS.HYPER),target=new THREE.Color();
- function setPreset(id:LightPreset){power.value=LIGHT_PRESETS[id].ringLight;live?.setPreset(id);}
+ function setPreset(id:LightPreset){power.value=LIGHT_PRESETS[id].ringLight;gel.set(tints[id]);
+  gelMix=id==='studio'?.36:id==='rimlight'?.92:.79;
+  live?.setPreset(id);}
  setPreset('studio');
  return {group,setPreset,color:ringTint,get power(){return power.value;},shadowReady:()=>live?.shadowReady()??false,
   update(index:number,dt:number,hero?:THREE.Vector3){
    live?.aim(hero);
    luminous(target.set(STAGE_COLORS[KNIVES[index]]));lightColor.lerp(target,1-Math.exp(-4*dt));
-   ringTint.copy(lightColor);live?.tint(ringTint);return ringTint.getHex();
+   ringTint.copy(lightColor).lerp(gel,gelMix);live?.tint(ringTint);return ringTint.getHex();
   },dispose(){ground.geometry.dispose();floor.dispose();grain.dispose();live?.dispose();}};
 }
 
 // Desktop lights follow the framing point. Compact devices use the six resident studio environments.
 function createStudioLights(group:THREE.Group,frontLayer:number,r:number){
  const lamps:Array<THREE.PointLight>=[];
- for(let i=0;i<8;i++){
-  const a=2*Math.PI*i/8,light=new THREE.PointLight(STAGE_COLORS.HYPER,3.6,10,2);
+ for(let i=0;i<4;i++){
+  const a=2*Math.PI*i/4,light=new THREE.PointLight(STAGE_COLORS.HYPER,3.6,10,2);
   light.position.set(Math.sin(a)*r,-.008,Math.cos(a)*r);light.layers.enableAll();group.add(light);lamps.push(light);
  }
  // The key tracks the product pivot. Rim direction is relative to its target.
@@ -234,7 +240,7 @@ function createStudioLights(group:THREE.Group,frontLayer:number,r:number){
  const keyCard=new THREE.RectAreaLight('#fff8eb',1.8,4.2,1.20),edgeCard=new THREE.RectAreaLight('#d5e0f0',1.6,.72,4.5);
  keyCard.layers.set(frontLayer);edgeCard.layers.set(frontLayer);group.add(keyCard,edgeCard);
  const spot=new THREE.SpotLight();
- spot.castShadow=true;spot.shadow.mapSize.set(1536,1536);
+ spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);
  spot.shadow.camera.near=.55;spot.shadow.camera.far=19;spot.shadow.focus=1;
  spot.shadow.bias=-.00015;spot.shadow.normalBias=.004;spot.shadow.radius=2.2;
  spot.shadow.camera.layers.set(frontLayer);
@@ -250,8 +256,8 @@ function createStudioLights(group:THREE.Group,frontLayer:number,r:number){
   const preset=LIGHT_PRESETS[id];
   const cards=preset.environment.cards;
   keyCard.position.fromArray(cards[0].position);keyCard.color.set(cards[0].color);keyCard.width=cards[0].size[0];keyCard.height=cards[0].size[1];
-  keyCard.intensity=cards[0].output*.40;const edge=cards[cards.length-1];
-  edgeCard.position.fromArray(edge.position);edgeCard.color.set(edge.color);edgeCard.width=edge.size[0];edgeCard.height=edge.size[1];edgeCard.intensity=edge.output*.33;
+  keyCard.intensity=cards[0].output*.27;const edge=cards[cards.length-1];
+  edgeCard.position.fromArray(edge.position);edgeCard.color.set(edge.color);edgeCard.width=edge.size[0];edgeCard.height=edge.size[1];edgeCard.intensity=edge.output*.23;
   spot.position.fromArray(preset.key.position);
   spot.color.set(preset.key.color);spot.intensity=preset.key.power;
   spot.angle=preset.key.angle;spot.penumbra=preset.key.softness;

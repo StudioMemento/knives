@@ -1,5 +1,5 @@
 import {CubeUVReflectionMapping,DataTexture,HalfFloatType,LinearFilter,LinearSRGBColorSpace,RGBAFormat,type WebGLRenderer} from 'three';
-import {LIGHT_ORDER,type LightPreset} from './light-presets';
+import {LIGHT_ORDER,type LightPreset} from './light-presets.ts';
 
 // The six HDR light rigs are captured once with the same PMREM filter used to light the showroom.
 // Lossless half floats keep highlights and roughness levels identical to the captured environment.
@@ -7,7 +7,7 @@ export async function loadStudioMaps(renderer:WebGLRenderer,compact:boolean,sign
  const size=compact?128:256,width=3*size,height=4*size,count=width*height;
  const maps=new Map<LightPreset,DataTexture>();
  async function load(id:LightPreset){
-  const res=await fetch('/studio/v80/'+size+'/'+id+'.bin',{signal});
+  const res=await fetch('/studio/v84/'+size+'/'+id+'.bin',{signal});
   if(!res.ok||!res.body)throw Error('Missing studio map '+id);
   let packed:Uint8Array;
   if(typeof DecompressionStream==='function'){

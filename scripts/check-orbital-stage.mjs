@@ -1,3 +1,4 @@
+import {expectedMesh} from './mesh-reference.mjs';
 import assert from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {createLightStage} from '../app/lib/lighting.ts';
@@ -13,7 +14,7 @@ import {createState,rotateProduct} from '../app/lib/state.ts';
 import {RAIL} from '../app/lib/choreography.ts';
 import {shuffleConfiguration} from '../app/lib/shuffle.ts';
 import {MeshDetail} from '../app/lib/mesh-detail.ts';
-import {shadeSurfaces} from '../tools/assets/v74/normals.mjs';
+import {shadeSurfaces} from '../tools/assets/v84/normals.mjs';
 
 // The compact profile lights every surface from one of six valid prefiltered atlases.
 const compactStage=createLightStage(3,true);const lights=[];
@@ -21,7 +22,7 @@ compactStage.group.traverse(o=>{if(o.isLight)lights.push(o);});assert.equal(ligh
 for(const preset of LIGHT_ORDER){
  compactStage.setPreset(preset);assert.equal(compactStage.power,LIGHT_PRESETS[preset].ringLight);
  for(const size of [128,256]){
-  const packed=gunzipSync(await readFile(`public/studio/v80/${size}/${preset}.bin`));
+  const packed=gunzipSync(await readFile(`public/studio/v84/${size}/${preset}.bin`));
   const pixels=3*size*4*size;
   assert.equal(packed.length,pixels*6,'RGB half float atlas size');
   // The channels are stored in byte planes. Positive IEEE half floats are ordered
@@ -97,10 +98,10 @@ assert.notEqual(mesh.indices[1],mesh.indices[6]);
 
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function parse(url){
- const bytes=await readFile('public'+url);
+ const bytes=await readFile((url.startsWith('/models/v72/')?'tools/source':'public')+url);
  return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 }
-const manifest=JSON.parse(await readFile('public/models/v75/manifest.json'));
+const manifest=JSON.parse(await readFile('public/models/v84/manifest.json'));
 assert.equal(manifest.models.length,5);
 const meshes=root=>{const out=[];root.traverse(m=>{if(m instanceof Mesh)out.push(m);});return out;};
 function keys(g) {
@@ -142,7 +143,7 @@ function plateDeviation(g){
 const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3(),t=new Vector3();
 for(const meta of manifest.models){
  const [old,stage]=await Promise.all([parse('/models/v72/'+meta.id.toLowerCase()+'.glb'),parse(meta.url)]);
- const prior=new Map(meshes(old.scene).map(m=>[m.name,m]));
+ const prior=new Map(meshes(old.scene).map(m=>[m.name,expectedMesh(m)]));
  const parts=meshes(stage.scene);
  for(const m of parts.filter(m=>/^EDGE__handle_[LR]__/.test(m.name))) {const d=plateDeviation(m.geometry);console.log(m.name,"Stage flat error",d.toFixed(5));assert.ok(d<.09);}
  const lod=new MeshDetail(meta.detail,parse);

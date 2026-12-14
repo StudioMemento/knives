@@ -21,7 +21,16 @@
       ]
     },
     {
-      "source": "/studio/v80/:resolution/:light.bin",
+      "source": "/studio/v84/:resolution/:light.bin",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/finishes/v84/:asset.bin",
       "headers": [
         {
           "key": "Cache-Control",

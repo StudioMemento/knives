@@ -10,8 +10,8 @@ import tempfile
 
 from PIL import Image
 
-PUBLIC = Path(__file__).resolve().parents[2] / 'public'
-TARGET = PUBLIC / 'finishes/v78'
+PUBLIC = Path(__file__).resolve().parents[2] / 'tools/source'
+TARGET = Path(__file__).resolve().parents[2] / 'public/finishes/v78'
 
 
 def compact_mips(data, max_size):
@@ -105,7 +105,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     sources = sorted((PUBLIC / 'pbr').glob('**/web/*.webp'))
     if not sources:
-        parser.error('No WebP masters found under public/pbr')
+        parser.error('No WebP masters found under tools/source/pbr')
     with tempfile.TemporaryDirectory() as temp_dir, concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
         images = list(pool.map(lambda p: encode(p, Path(temp_dir), args.encoder), sources))
         for tier in ('full', 'compact'):

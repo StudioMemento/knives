@@ -337,3 +337,24 @@ h1,h2,h3,p{margin:0}
 @media (max-height:500px) and (orientation:landscape) {
  .bottom-veil {--veil-lead:18px}
 }
+/* Reuse the reel while a requested product is being prepared. */
+.experience[data-fetching=true] .autoplay-reel {height:3px;overflow:hidden}
+.experience[data-fetching=true] .autoplay-reel::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;background:linear-gradient(90deg,transparent,var(--ring-light),transparent);animation:streaming 1.35s linear infinite}
+.experience[data-load-error=true] .autoplay-reel {background:#ff7950}
+@keyframes streaming {from{transform:translateX(-100%)}to{transform:translateX(265%)}}
+@media (prefers-reduced-motion:reduce){.experience[data-fetching=true] .autoplay-reel::after{animation:none;width:100%}}
+
+.still-gallery {
+ position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+ padding:max(26px,env(safe-area-inset-top)) 0 max(18px,env(safe-area-inset-bottom));
+ background:#090909;color:var(--white);overflow:auto;
+}
+.still-gallery header,.still-nav{width:min(344px,80vw)}
+.still-frame{display:grid;place-items:center;flex:1;min-height:110px;width:100%;margin:1vh 0}
+.still-frame img{display:block;width:min(100%,134dvh);height:auto;max-height:56dvh;object-fit:contain;mask-image:linear-gradient(transparent,#000 22% 78%,transparent)}
+.still-gallery button{cursor:pointer;min-width:44px;min-height:44px;display:grid;place-items:center}
+.still-gallery button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.still-nav{display:flex;align-items:center;justify-content:space-between}
+.still-nav h1{font:400 clamp(18px,5vw,25px)/1.3 var(--ui);letter-spacing:.07em}
+.still-gallery footer{margin:2dvh auto 0;color:#b9bbbf;max-width:90%;font:13px/1.5 Inter,Arial,sans-serif;text-align:center}
+.still-gallery footer button{color:white;margin:.25rem auto 0;text-decoration:underline;text-underline-offset:.25em}

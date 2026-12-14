@@ -1,102 +1,89 @@
-# Memento Knives V83
+# Memento Knives · V84
 
-La radice dell’archivio è il progetto Next.js. Per Vercel usa il preset Next.js con Node 24. La build genera un sito statico in `out/`.
+Revisione del configuratore V83 per Hyper, Vertex, Edge, Tris e Quad. Restano invariati l’ordine dei modelli, i prezzi, i nomi delle finiture, le preferenze salvate e i comandi della versione precedente. Questa consegna contiene il progetto Next.js completo per Vercel. Il sito pubblico resta invariato.
 
-```bash
+## Avvio
+
+La radice del progetto contiene `package.json`, `app`, `public` e `vercel.json`. Usa questa directory come root in Vercel con il preset Next.js e Node 24. La build esegue `npm run build` ed esporta il sito statico in `out`. Non occorrono variabili d’ambiente o servizi esterni.
+
+Per verificare la copia locale da una cartella pulita esegui nell’ordine
+
+```sh
 npm ci
+npm run check
 npm test
 npm run build
+npm start
 ```
 
-## Showroom
+La preview locale risponde su [127.0.0.1](http://127.0.0.1:3000). Per lo sviluppo usa `npm run dev`. Per una preview Vercel usa un branch dedicato con il contenuto dello ZIP alla radice. Prima di promuoverla controlla le viste su Safari iOS e Chrome Android reali, in particolare la rotazione dello schermo, la memoria dopo più cambi e la fluidità durante lo zoom.
 
-Hyper, Vertex, Edge, Tris e Quad hanno ciascuno tre sezioni con sei finiture e sei colori. Ogni zona consente 36 abbinamenti. Feather Damascus occupa lo slot S06 di Hyper Blade. Una configurazione V71 salvata con il damasco S07 viene letta come S06.
+## Direzione visiva
 
-Dall’alto verso il basso compaiono le azioni modello precedente, lama, esploso, Sparkle e modello successivo, il pannello della sezione e infine la navbar. In Home lo spazio del pannello resta riservato. I due gruppi di modifica sono centrati fra la riga dei comandi e la navbar. Il reel sul bordo inferiore ha cinque segmenti da 2 px di altezza e conserva l’avanzamento durante la modifica. Sparkle estrae colori e finiture per lama, manico e metalli e un nuovo preset luce. La vista, il punto di fuoco, la rotazione manuale e lo zoom conservano i valori scelti. Il prezzo e il riepilogo seguono la configurazione. In Inspect compaiono le sei camere e i sei set luce. Il puntatore, i tasti freccia e i gesti sul modello permettono di navigare, ruotare e modificare lo zoom. Il pannello rispetta la safe area del dispositivo.
+Il set iniziale Studio conserva le scelte salvate. Per ritrovare il look scuro dei riferimenti su Hyper, seleziona Feather Damascus e Carbon fiber. Passa da Studio a Penumbra e poi a Rim light in Inspect mantenendo la stessa vista. Il modello si muove sullo stage esistente. I riferimenti fotografici hanno guidato i riflessi e il contrasto.
 
-## Asset e rendering
-
-Lo showroom presenta un solo modello. In apertura la distanza proiettata fra le due estremità del coltello aperto occupa il 90% della diagonale effettiva del viewport. La composizione si adatta a orientamento e proporzioni dello schermo. Il cambio usa un movimento laterale e una maschera direzionale sincronizzati con nome e prezzo. Il display passa al nuovo modello al centro del movimento. In Details la vista iniziale è diagonale ed esplosa. In Camera / Light la vista iniziale è laterale, con un margine orizzontale del 5% per lato. Le viste macro restano selezionabili.
-
-La rotella e il pinch variano il campo visivo di una sola camera. Ring e piano seguono lo zoom ottico attorno al centro apparente del ring. Durante il drag la camera mantiene la sua posizione. Nei menu il modello ruota attorno alla parte inquadrata, con distanza e perno stabili. Un doppio clic in Inspect permette di scegliere un altro punto sulla superficie.
-
-L’idle ha ampiezza ±5° su ogni asse. I tre cicli durano 60, 72 e 84 secondi. Il trascinamento sospende l’avanzamento dell’idle e al rilascio l’animazione riprende dalla stessa posa. La preferenza di movimento ridotto lo disattiva. Il nome, il prezzo e il riepilogo delle finiture occupano il livello 0. Il modello occupa il livello 1 e occlude i testi lungo la sua sagoma. Le fasce di sfocatura occupano il livello 2. Il logo e i controlli si trovano sopra le fasce al livello 3.
-
-Il manifest attivo è `public/models/v75/manifest.json`. Edge usa i nuovi GLB Stage e Inspect della V75. Le due facce piane di ciascuna guancetta hanno una normale comune fino al raccordo dei fori. Gli altri quattro modelli usano gli asset V74. Le superfici principali e i bordi dei fori usano normali pesate sulla geometria. Le tangenti conservano l’orientamento delle UV. I quindici atlanti delle finiture usano le UV0 della V72. Il secondo canale UV è stato rimosso dagli asset web della V73. La microtrama procedurale desktop segue la posa aperta di ogni componente. Su mobile la grana e la venatura provengono dalle mappe con mipmap.
-
-`public/pbr/` contiene i master WebP. Lo showroom carica i pacchetti KTX2 in `public/finishes/v78/`. I 15 pacchetti di ciascun profilo coprono le 336 mappe condivise dai 540 abbinamenti selezionabili delle singole superfici. Il profilo compatto conserva le mipmap fino a 512 px. Il profilo completo conserva le due mappe da 2048 px della lama damasco di Hyper. Dopo una modifica ai master o agli override, eseguire `python tools/assets/pack-finishes.py --encoder basisu` con Pillow e il CLI Basis Universal installati. La normale build usa i pacchetti già inclusi.
-
-Il loader prepara i cinque modelli, i due livelli geometrici, le finiture, le varianti shader e i sei ambienti HDR. Questi ultimi sono acquisizioni filtrate degli studi luce. Per aggiornare le acquisizioni dopo una modifica ai preset, eseguire `node tools/assets/bake-studio.mjs` in un ambiente con esbuild, Playwright e Chromium. BaseColor usa sRGB. Le altre mappe conservano i valori lineari. Gli asset restano disponibili per tutta la sessione. La selezione collega nello stesso fotogramma le texture già residenti. Il banco prepara i riferimenti di tutti i 36 abbinamenti per superficie durante il caricamento.
-
-Le due fasce di gradual blur sono a tutta larghezza. Sotto il logo una maschera progressiva accompagna la sfocatura di 8 px fino alla scena nitida. La fascia inferiore occupa la stessa area in Home e nei menu, dal bordo del viewport fino a sopra i chevron. Il raggio massimo è di 12 px. In Home l’intensità passa al 35% e nei menu torna al 100%, con una transizione di 320 ms. La preferenza di movimento ridotto rende immediato il cambio di intensità.
-
-Le cinque icone della navbar determinano la posizione di entrambe le griglie a ogni breakpoint. La prima va dal bordo della prima icona al centro dello spazio fra la seconda e la terza. La seconda parte dal centro dello spazio fra la terza e la quarta e termina al bordo della quinta icona. Entrambe sono centrate verticalmente tra i comandi modello e la navbar. Il focus da tastiera varia il tono del simbolo.
-
-Il filtro finale segue la direzione del profilo e attenua i salti di copertura fra pixel, anche lungo i fori del modello. Riutilizza il buffer del prodotto e i campioni del filtro spaziale. Sui materiali con spazzolatura assiale o trama intrecciata, la riflessione direzionale delle facce sfuma sui fianchi del pezzo. Le mappe di direzione tengono conto della coerenza dei campioni filtrati. Guardando il metallo lungo la venatura, il riflesso torna gradualmente alla normale della superficie. I colori del prodotto e del fondale sono convertiti separatamente per il display.
-
-Il ring ha un nucleo incandescente e un alone che illumina entrambi i lati della grafite. La foschia sopra la sorgente si allarga con la quota. Nucleo, luce e foschia condividono la superficie di due triangoli del fondale. I due strati di grana del pavimento hanno una frequenza quattro volte maggiore della V81 e usano la stessa texture monocanale da 128 × 128 texel con mipmap. Il renderer conserva il fondale e lo aggiorna al variare della camera, del colore del ring, del preset luce o della risoluzione.
-
-Il gradiente scuro dello studio è una WebP lossless con dithering precalcolato, caricata insieme agli elementi grafici della UI. Il pavimento e la foschia applicano un dithering fisso alle coordinate del pixel prima di scrivere il colore premoltiplicato e l’opacità nella cache RGBA8. Il render riusa questa cache durante l’idle. Per rigenerare il gradiente eseguire `python tools/assets/bake-backdrop.py` con NumPy e Pillow.
-
-Il profilo compatto illumina il modello con sei acquisizioni HDR a 128 px per faccia. Le mappe in `public/studio/v80/128/` integrano luce principale, rim e riempimento durante la preparazione. Le sorgenti più intense occupano una superficie più ampia nella cattura dello studio per attenuare i picchi riflessi sui bordi dei fori. Le ombre di cavità usano la mappa ORM, le iridescenze usano la maschera ottica e gli inserti di TRIS campionano l’ambiente attraverso la normale della resina. Ogni lato del manico di TRIS condivide una mesh di disegno anche in esploso. I nodi originali restano disponibili per selezione e animazione. In Home il livello geometrico segue l’errore proiettato della mesh sul display. Il profilo compatto usa il dettaglio superiore quando la stima supera mezzo pixel CSS o 0,9 pixel del buffer. Le viste di modifica e le macro usano il dettaglio completo. Le finiture Raindrop e Ladder di TRIS usano la trama già presente nella mappa di rugosità per conservare il contrasto delle incisioni nelle zone scure. Su un formato privo di multisampling il filtro spaziale tratta anche la copertura dei bordi nello stesso passaggio finale.
-
-Il desktop usa le luci di scena, i riflessi degli studi HDR a 256 px e la trasmissione della resina di TRIS. La V80 rimuove i riflessi e l’occlusione ambientale ricostruiti dallo schermo. La mappa ORM modula le cavità del materiale e le ombre dinamiche vengono ricalcolate al cambio di posa o di luce. Il colore del ring segue il campione Handle C01 di ciascun modello.
-
-## Ottimizzazione delle mesh V73
-
-| Modello | Triangoli V72 | Triangoli Stage V73 | GLB V72 | GLB Stage V73 | Dati aggiuntivi per il primo piano | Draw call del prodotto aperto e assemblato, V72 → V73 |
-|---|---:|---:|---:|---:|---:|---:|
-| Hyper | 154.710 | 127.628 | 6,98 MB | 4,08 MB | 0,84 MB | 52 → 4 |
-| Vertex | 16.609 | 14.175 | 0,63 MB | 0,38 MB | 0,07 MB | 13 → 4 |
-| Edge | 55.428 | 49.188 | 2,14 MB | 1,39 MB | 0,18 MB | 15 → 4 |
-| Tris | 59.348 | 24.514 | 1,56 MB | 0,76 MB | 0,49 MB | 65 → 43 |
-| Quad | 20.912 | 16.084 | 0,97 MB | 0,51 MB | 0,10 MB | 21 → 4 |
-| **Collezione** | **307.007** | **231.589** | **12,28 MB** | **7,12 MB** | **1,69 MB** | |
-
-I pesi sono in MB decimali e riguardano la sola geometria. Le cinque mesh con tutti i dettagli richiedono complessivamente 8,81 MB. Questi valori si riferiscono alla V73. Nella V75 lo stage disegna il solo modello attivo. Quando si entra in una sezione di configurazione o in Inspect, si aumenta lo zoom o si cambia posa, il modello in primo piano richiede solo i vertici mancanti e gli indici del dettaglio. Il visualizzatore conserva il livello già visibile durante il caricamento e riutilizza il dettaglio nelle visite successive.
-
-La pulizia ha eliminato 13.277 vertici ridondanti. La saldatura confronta posizione, UV0, normale, tangente e segno della tangente. La semplificazione blocca i contorni delle isole UV e conserva le aperture di ciascuna parte. Lama, clip e liner forati mantengono la triangolazione di partenza. Le posizioni e le UV0 dei vertici conservati mantengono i valori originali a 32 bit. Le direzioni di normale e tangente usano una codifica a 16 bit. Nel collaudo la deviazione angolare massima misurata sui vertici rispetto alla V72 è 0,00460°.
-
-Con il prodotto aperto e assemblato, la minuteria opaca dello stesso materiale viene disegnata in un unico gruppo. Il contatore della tabella riguarda un passaggio sul solo prodotto dopo la preparazione del gruppo. Ombre, riflesso e postproduzione comportano passaggi aggiuntivi. Durante chiusura ed esploso il viewer usa i nodi animati originali. Se un download di dettaglio si interrompe, la mesh Stage rimane disponibile e il viewer ritenta la richiesta.
-
-### Collaudo
-
-`npm test` verifica i due livelli con il loader dello showroom, le chiusure, gli esplosi, le inquadrature e le 540 combinazioni del catalogo. Confronta i fotogrammi chiave, il verso e l'insieme dei triangoli di dettaglio, le coordinate di campionamento e il ritorno allo Stage. Comprende un cambio di vista durante il caricamento e il recupero da una richiesta interrotta.
-
-Il confronto visivo locale usa cinque inquadrature per modello a 1024 × 576, comprendenti i due lati, la chiusura, l’esploso e la macro della vite isolata. Sono stati confrontati materiale neutro, normali in spazio mondo, normal map e resa con BaseColor e ORM. Le quattro viste dell’intero modello hanno una sovrapposizione di sagoma di almeno il 99,98% tra V72 e Stage V73. In tutte le 25 viste di dettaglio le maschere di sagoma coincidono. La prova include una coppia Hyper Blade C02/S06 importata con lo strumento Painter. Le misure riguardano la resa della geometria con luce e camera bloccate. Il frame rate della scena completa su PC e telefono richiede una misura sul dispositivo di riferimento.
-
-`tools/assets/v73/mesh-audit.json` contiene i risultati per singola parte. `tools/assets/v73/visual-checks.json` riporta le misure di ogni inquadratura. Per rigenerare gli asset dalla copia V72 inclusa nel progetto, esegui questi comandi dalla radice dopo `npm ci`.
-
-```bash
-npm ci --prefix tools/assets
-node tools/assets/v73/optimize.mjs
-node tools/assets/v73/optimize.mjs --shading-v74
-node tools/assets/v73/optimize.mjs --edge-v75
-npm test
-```
-
-## Verifica delle superfici nella base V72
-
-Il controllo geometrico in posa aperta copre tutte le parti animate. I quindici atlanti principali passano il controllo delle intersezioni fra triangoli UV. I campioni di cucitura confrontano le normali dopo la ricostruzione nello spazio 3D del pezzo.
-
-| Modello | Intervento verificato |
+| Luce | Resa |
 | --- | --- |
-| Hyper | Rimosse facce coincidenti e ricalcolati i raccordi su manico, pivot e minuteria. La mesh assemblata è chiusa. |
-| Vertex | Ripuliti lembi sovrapposti sulle superfici, risolte le giunzioni non manifold e chiusi quattro fondi di minuteria. |
-| Edge | Chiuse due fessure sulla lama e corretti i raccordi di viti, guancette e liner. La mesh assemblata è chiusa. |
-| Tris | Raccordate le triangolazioni delle due guancette. Entrambe risultano chiuse quando i pannelli sono assemblati. Chiusi dieci fondi di minuteria. |
-| Quad | Chiusi undici fondi di minuteria visibili nella vista esplosa. Calcolato il rilievo per ogni essenza. |
+| Studio light | Softbox neutrali, riflesso argento e bandiera scura per leggere le superfici lucide |
+| Penumbra | Fascio blu tenue e ombre profonde |
+| Rim light | Controluce ciano dal basso, legato all’anello dello stage |
+| Spotlight | Fascio caldo concentrato e caduta ai lati |
+| Point light | Luce rame laterale e riflesso freddo sul lato opposto |
+| Dome | Cielo diffuso, contrasto più morbido e rimbalzo inferiore caldo |
 
-Le interfacce aperte ancora presenti riguardano il fissaggio della clip e la sede interna di Vertex, i supporti e i distanziali di Quad e alcuni componenti del pivot e dei distanziali di Tris. Le sedi e i passaggi tra componenti sono conservati. I risultati numerici sono in `tools/assets/v72-surface-audit.json`.
+| Modello | Materiali e risposta alla luce |
+| --- | --- |
+| Hyper | Satinatura direzionale, rivestimenti scuri, fibra intrecciata e disegno Feather Damascus |
+| Vertex | Film iridescente, Timascus e riflessi che variano con l’angolo di osservazione |
+| Edge | Contrasto fra superfici fresate, sabbiate, spazzolate e lucidate |
+| Tris | Resina, venature e inclusioni con risposta alla luce in trasmissione |
+| Quad | Legno a poro aperto, oliato, cerato o stabilizzato, con riflessi caldi sui dettagli |
 
-## Override da Substance 3D Painter
+Il progetto riutilizza le UV e le mappe del catalogo. Alle mappe KTX2 si aggiungono 15 campi di microstruttura con mipmap, letti nel sistema di coordinate del modello assemblato. I 90 profili sono distribuiti su 5 modelli × 3 zone × 6 finiture. I sei colori di ciascuna zona portano a 540 coppie colore e finitura. Rugosità, direzione del riflesso, rivestimenti, microrilievo e iridescenza variano in base al materiale.
 
-I cinque kit Painter contengono le mesh OBJ nella posa aperta, i master PNG e le maschere. Per appiattire una combinazione e reimportarla, segui `LEGGIMI.md` del kit. Dopo l’importazione, rigenera i pacchetti KTX2 con il comando indicato sopra. Il loader prepara anche gli override e il configuratore li applica alle coppie corrispondenti.
+I riferimenti visivi per titanio, carbonio, acciaio damascato e legno stabilizzato provengono dal [catalogo lionSTEEL](https://www.lionsteel.it/pdf/it/lionsteel_2024_catalogue.pdf#page=19), dalla [raccolta William Henry](https://extranet.williamhenry.com/pages/materials) e dalle [finiture Shun](https://shun.kaiusa.com/handle-materials). I parametri grafici sono interpretazioni per il rendering in tempo reale.
 
-```bash
-python tools/pbr/import_painter.py --source Export/HYPER_C02_S06 --model HYPER --zone blade --color C02 --style S06
-python tools/assets/pack-finishes.py --encoder basisu
-npm run build
-```
+## Geometria
 
-L’importatore usa NumPy e Pillow e accetta BaseColor, NormalGL e ORM, oppure i tre canali AO, Roughness e Metallic separati. Accetta anche le mappe Optics e Anisotropy. La copia a qualità web e l’anteprima vengono esportate insieme.
+L’esportazione conserva i nodi, le animazioni e gli orientamenti delle superfici. Il processo ricostruisce le normali per gruppi di smussatura, separa le discontinuità nette, blocca le superfici piane di riferimento e ricostruisce le tangenti sulle isole UV. Le superfici aperte dei master restano aperte. Le verifiche riguardano mesh da visualizzazione.
+
+| Modello | Mesh | Triangoli Stage | Triangoli Inspect | Scarto campionato a 1.024 px |
+| --- | ---: | ---: | ---: | ---: |
+| Hyper | 52 | 136.506 | 155.864 | 0,356 px |
+| Vertex | 13 | 16.813 | 17.909 | 0,374 px |
+| Edge | 15 | 56.228 | 58.514 | 0,339 px |
+| Tris | 65 | 46.196 | 60.500 | 0,363 px |
+| Quad | 21 | 15.382 | 21.288 | 0,363 px |
+
+Le due versioni di ciascun modello sono confrontate mediante campionamento delle superfici in entrambe le direzioni, normalizzato rispetto alla lunghezza del modello. Lo scarto è una stima geometrica. Il passaggio di livello dipende da ingrandimento, inquadratura e densità di pixel.
+
+Nell’intera collezione Inspect si passa da 307.007 a 314.075 triangoli per rifinire le curve e da 341.913 a 291.042 vertici indicizzati. Viene disegnato un solo modello alla volta. L’audit sui due livelli ha rilevato zero triangoli degeneri o duplicati, zero normali orientate contro la faccia e zero basi normali/tangenti fuori tolleranza. Il controllo dei pannelli di Edge registra uno scarto angolare massimo di 0,036° arrotondato per eccesso.
+
+## Occlusione e antialiasing
+
+- Il parametro di assemblaggio regola insieme l’occlusione delle mappe ORM e quella calcolata dalla profondità. Il peso passa da 1 a 0 nel primo 14% della separazione. Rimane nullo per il resto della vista esplosa. Le ombre proprie delle luci restano indipendenti.
+- La profondità usa 8 campioni sul profilo compatto e 12 sul profilo completo. Il controllo è limitato ai pixel coperti dal prodotto.
+- Il renderer sceglie MSAA 4× o 2× solo se entrambi i formati di colore e profondità lo supportano. Un filtro direzionale resta attivo anche sulle GPU prive di multisampling utilizzabile. Il supersampling arriva a 1,26× per asse sul profilo completo e 1,12× su quello compatto, entro il budget di pixel.
+- La vista d’insieme arretra gradualmente nell’esploso per lasciare margine alle parti. Le inquadrature macro conservano il fuoco.
+
+## Caricamento e compatibilità
+
+| Dati 3D per la prima apertura a cache vuota | V83 | V84 | Riduzione |
+| --- | ---: | ---: | ---: |
+| Compatto | 34,0 MB | 12,3 MB | 63,8% |
+| Completo | 89,1 MB | 27,7 MB | 68,9% |
+
+Somma delle dimensioni dei file richiesti dal percorso iniziale, in MB decimali. Sono inclusi manifest, modelli e livelli di dettaglio, finiture, luci e decoder Basis. Sono esclusi il codice della pagina, i font, la UI, le intestazioni HTTP e la compressione di trasporto. I dati confrontano il volume di asset da acquisire prima dell’interazione. Il tempo effettivo varia in base alla connessione e alla GPU.
+
+La prima apertura prepara Hyper. Il precaricamento del modello seguente parte dal primo intervallo di inattività dello Stage dopo l’abilitazione dell’interfaccia. Con risparmio dati o rete 2G restano disponibili le selezioni manuali. Dopo il caricamento di un prodotto le varianti sono residenti. Il limite è di due modelli decodificati sul profilo compatto e tre sul completo. Tornare a un prodotto espulso può richiedere una nuova decodifica.
+
+Il profilo compatto usa riflessi HDR precalcolati a risoluzione ridotta e approssima la trasmissione della resina. Il profilo completo aggiunge le sorgenti in tempo reale. Per l’interazione serve WebGL 2. In assenza del contesto grafico o se il caricamento 3D iniziale fallisce, il sito presenta una galleria WebP navigabile con tutti i modelli.
+
+## Verifiche e sorgenti
+
+- `npm test` controlla inquadrature e animazioni, cambi di finitura, preset luce, geometrie, normali e tangenti, profili di antialiasing, curva AO e asset della galleria.
+- `tools/assets/v84/quality.json` contiene l’audit sui GLB decodificati. `tools/assets/v84/mesh-audit.json` registra conteggi e scarti per elemento.
+- `tools/source` conserva i master di questa pipeline fuori dalle directory pubbliche. I GLB e le texture pronti per il runtime sono già presenti in `public`. I bundle KTX2 conservano il percorso v78 per riutilizzare la cache dei file invariati.
+- `npm run models` ricostruisce GLB e profili di inquadratura. Per rigenerare il microrilievo usa `python tools/assets/v84/relief.py` con NumPy e SciPy. Per rigenerare i bundle dai WebP usa `python tools/assets/pack-finishes.py` con Pillow e Basis Universal.
+- Per ricatturare i riflessi dopo una modifica dei set HDR usa `tools/assets/v84/capture.mjs` in un ambiente Linux EGL con `webgl-node@1.7.1` disponibile a parte e `EGL_PLATFORM=surfaceless`. Queste dipendenze di authoring sono facoltative per la build.
+- Le verifiche grafiche sono state eseguite fuori schermo con rendering GLES, due profili simulati e controlli dell’interfaccia in ambiente DOM. La tavola HTML separata contiene fotogrammi del renderer con pannelli nascosti. I test su dispositivi fisici e le misurazioni FPS in browser reali restano da effettuare.

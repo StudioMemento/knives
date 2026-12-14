@@ -10,9 +10,42 @@ import {Brand,ChapterIcon,Glyph,MaterialHud,PoseHud,TechnicalHud,ProductReadout}
 import {CHAPTERS,KNIVES,createState,resetView,sectionAt,type Surface,type View} from './lib/state';
 
 export default function Experience(){
+ const [failure,setFailure]=useState<{index:number;message:string}|null>(null);
+ return failure?<StillGallery start={failure.index} message={failure.message}/>:<Showroom fail={setFailure}/>;
+}
+
+// The GPU scene, decoder workers and input handlers unmount before this view
+// appears. No still is requested during normal showroom use.
+function StillGallery({start,message}:{start:number;message:string}){
+ const [index,show]=useState(start);
+ const step=useCallback((by:number)=>show(i=>(i+by+KNIVES.length)%KNIVES.length),[]);
+ useEffect(()=>{
+  const key=(e:KeyboardEvent)=>{
+   if(e.altKey||e.ctrlKey||e.metaKey)return;
+   if(e.key==='ArrowLeft')step(-1);
+   if(e.key==='ArrowRight')step(1);
+  };
+  window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);
+ },[step]);
+ const id=KNIVES[index];
+ return <main className="still-gallery" data-version="84" data-model={id}>
+  <header><Brand/></header>
+  <div className="still-frame">
+   <img key={id} src={'/still/v84/'+id.toLowerCase()+'.webp'} width="1600" height="800" draggable={false} alt={id+' in studio light'}/>
+  </div>
+  <div className="still-nav">
+   <button type="button" aria-label="Previous model" onClick={()=>step(-1)}><Glyph name="left" size={40}/></button>
+   <h1 aria-live="polite">{id}</h1>
+   <button type="button" aria-label="Next model" onClick={()=>step(1)}><Glyph name="right" size={40}/></button>
+  </div>
+  <footer><p role="status">{message}</p><button type="button" onClick={()=>location.reload()}>Retry 3D</button></footer>
+ </main>;
+}
+
+function Showroom({fail}:{fail:(state:{index:number;message:string})=>void}){
  const host=useRef<HTMLElement>(null);
  const state=useRef(createState());
- const [frame,setFrame]=useState({selected:0,ready:0}),[error,setError]=useState('');
+ const [frame,setFrame]=useState({selected:0,ready:0});
  const [artProgress,setArtProgress]=useState(0),[modelProgress,setModelProgress]=useState(0);
  const artReady=artProgress===100;
  const reportModelProgress=useCallback((value:number)=>setModelProgress(old=>Math.max(old,Math.floor(value))),[]);
@@ -124,13 +157,13 @@ export default function Experience(){
  const knife = KNIVES[selected];
  const price = configurationPrice(knife, selectedConfig);
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
- const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
+ const uiReady=ready>0&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="83" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="84" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>
-  <Stage state={state} onProgress={reportModelProgress} onFrame={onFrame} onError={setError} onInteract={refresh} onChapter={go}/>
+  <Stage state={state} onProgress={reportModelProgress} onFrame={onFrame} onError={message=>fail({index:state.current.selected,message})} onInteract={refresh} onChapter={go}/>
   <div className="top-veil" aria-hidden="true"/>
   <div className="bottom-veil" aria-hidden="true"/>
   <header className="brand-rail">
@@ -169,11 +202,10 @@ export default function Experience(){
   <div className="autoplay-reel" aria-hidden="true">{KNIVES.map((id,i)=><span key={id} data-reel-state={i<selected?'played':i===selected?'current':'waiting'}><i/></span>)}</div>
   <RingCursor/>
   <span className="sr-only" role="status" aria-live="polite">{KNIVES[selected]} — {CHAPTERS[section]}</span>
-  {!error&&<div className="loading" data-complete={uiReady} aria-hidden={uiReady}>
+  <div className="loading" data-complete={uiReady} aria-hidden={uiReady}>
    <div className="loading-symbol" role="progressbar" aria-label="Loading the showroom" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
     style={{'--progress':percent+'%'} as CSSProperties}><i/></div>
    <span className="loading-value" aria-hidden="true">{percent}%</span>
-  </div>}
-  {error&&<div className="error-message" role="alert"><p>{error}</p><button onClick={()=>location.reload()}>Try again</button></div>}
+  </div>
  </main>;
 }

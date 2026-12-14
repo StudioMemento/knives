@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {RELIEF} from '../app/lib/relief.ts';
 import {Texture} from 'three';
 import {CATALOGUE,SURFACES} from '../app/lib/catalogue.ts';
 import {MaterialBinding,materialPaths,TextureBank} from '../app/lib/materials.ts';
 import {parseGlb} from '../tools/assets/v48/glb.mjs';
 
-const manifest=JSON.parse(fs.readFileSync('public/models/v73/manifest.json'));
+const manifest=JSON.parse(fs.readFileSync('public/models/v84/manifest.json'));
 const images=new Set();
 let combinations=0;
 for(const meta of manifest.models){
@@ -20,11 +21,11 @@ for(const meta of manifest.models){
     const m=materialPaths(meta.id,role,{color,style},level);
     for(const f of [m.base,m.normal,m.orm,m.optics,m.direction,m.curvature,m.timber]){
      if(!f||images.has(f))continue;
-     const bytes=fs.readFileSync('public'+f);assert.equal(bytes.toString('ascii',8,12),'WEBP');images.add(f);
+     const bytes=fs.readFileSync('tools/source'+f);assert.equal(bytes.toString('ascii',8,12),'WEBP');images.add(f);
     }
    }
   }
-  for(const item of [...g.colors,...g.styles])if(item.sample)assert.ok(fs.statSync('public'+item.sample).size>0);
+  for(const item of [...g.colors,...g.styles])if(item.sample)assert.ok(fs.statSync((item.sample.startsWith('/pbr/')?'tools/source':'public')+item.sample).size>0);
  }
 }
 assert.equal(combinations,540);
@@ -53,7 +54,7 @@ for(const tier of ['compact','full']){
 
 // A tap may be followed by another before any microtask or draw. Both bindings must be immediately visible.
 const bank=new TextureBank(),owned=[];
-for(const name of runtimeMaps){const t=new Texture();t.name=name;bank.add(t);owned.push(t);}
+for(const name of [...runtimeMaps,...RELIEF.map(k=>"detail/"+k)]){const t=new Texture();t.name=name;bank.add(t);owned.push(t);}
 let released=0;for(const t of owned)t.addEventListener('dispose',()=>released++);
 for(const compact of [false,true])for(const {id} of manifest.models)for(const role of SURFACES){
  const binding=new MaterialBinding(id,role,bank,compact);binding.prepare();

@@ -1,3 +1,4 @@
+import {expectedMesh} from './mesh-reference.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -11,9 +12,9 @@ import {createExplosion,sampleExplosion} from '../app/lib/explosion.ts';
 
 globalThis.window={setTimeout,clearTimeout};
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const manifest=JSON.parse(await readFile('public/models/v73/manifest.json'));
+const manifest=JSON.parse(await readFile('public/models/v84/manifest.json'));
 async function parse(url) {
- const bytes=await readFile('public'+url);
+ const bytes=await readFile((url.startsWith('/models/v72/')?'tools/source':'public')+url);
  return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 }
 const meshesOf=root=>{const output=[];root.traverse(n=>{if(n instanceof Mesh)output.push(n);});return output;};
@@ -66,8 +67,8 @@ async function until(test,message) {
  assert.fail(message);
 }
 for(const meta of manifest.models){
- const [old,stage]=await Promise.all([parse(meta.url.replace('/v73/','/v72/')),parse(meta.url)]);
- const original=new Map(meshesOf(old.scene).map(m=>[m.name,m])), meshes=meshesOf(stage.scene);
+ const [old,stage]=await Promise.all([parse(meta.url.replace('/v84/','/v72/')),parse(meta.url)]);
+ const original=new Map(meshesOf(old.scene).map(m=>[m.name,expectedMesh(m)])), meshes=meshesOf(stage.scene);
  assert.equal(meshes.length,original.size);assert.equal(sum(meshes),meta.triangles);
  assert.deepEqual(stage.parser.json.nodes,old.parser.json.nodes);
  for(const c of old.animations){const next=stage.animations.find(k=>k.name===c.name);assert.equal(next.tracks.length,c.tracks.length);
