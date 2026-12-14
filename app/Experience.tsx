@@ -28,10 +28,10 @@ function StillGallery({start,message}:{start:number;message:string}){
   window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);
  },[step]);
  const id=KNIVES[index];
- return <main className="still-gallery" data-version="84" data-model={id}>
+ return <main className="still-gallery" data-version="85" data-model={id}>
   <header><Brand/></header>
   <div className="still-frame">
-   <img key={id} src={'/still/v84/'+id.toLowerCase()+'.webp'} width="1600" height="800" draggable={false} alt={id+' in studio light'}/>
+   <img key={id} src={'/still/v85/'+id.toLowerCase()+'.webp'} width="1600" height="800" draggable={false} alt={id+' in studio light'}/>
   </div>
   <div className="still-nav">
    <button type="button" aria-label="Previous model" onClick={()=>step(-1)}><Glyph name="left" size={40}/></button>
@@ -73,7 +73,7 @@ function Showroom({fail}:{fail:(state:{index:number;message:string})=>void}){
  },[]);
  useEffect(()=>{
   let mounted=true;
-  const atlas=new Image();atlas.src='/ui/catalogue-v78.webp';
+  const atlas=new Image();atlas.src='/ui/catalogue-v85.webp';
   const backdrop=new Image();backdrop.src='/ui/studio-backdrop-v83.webp';
   const logo=Array.from(host.current?.querySelectorAll<HTMLImageElement>('.wordmark img')??[]);
   const jobs=[
@@ -157,9 +157,9 @@ function Showroom({fail}:{fail:(state:{index:number;message:string})=>void}){
  const knife = KNIVES[selected];
  const price = configurationPrice(knife, selectedConfig);
  const percent=Math.floor(.88*modelProgress+.12*artProgress);
- const uiReady=ready>0&&modelProgress===100&&artReady;
+ const uiReady=ready===KNIVES.length&&modelProgress===100&&artReady;
 
- return <main ref={host} className="experience" data-version="84" data-ui-pending={!uiReady}
+ return <main ref={host} className="experience" data-version="85" data-ui-pending={!uiReady}
   data-section={CHAPTERS[section].toLowerCase()} data-model={knife}>
   <div className="environment" aria-hidden="true"/>
   <ProductReadout model={selected} price={price} config={selectedConfig} artReady={artReady}/>

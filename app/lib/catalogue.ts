@@ -1,7 +1,7 @@
 import catalogue from './catalogue-data.json' with {type:'json'};
 import {KNIVES, PREVIOUS_ORDER, type Configuration, type Surface} from './state.ts';
 
-export type Option = {name:string; description:string; surcharge:number; sample?:string; hex?:string[]};
+export type Option = {name:string; description:string; surcharge:number; hex?:string[]};
 export type Collection = {swatchRow:number; default:number[]; colors:Option[]; styles:Option[]};
 type Knife = typeof KNIVES[number];
 export const CATALOGUE:Record<Knife,Record<Surface,Collection>>=catalogue;

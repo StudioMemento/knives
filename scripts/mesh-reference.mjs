@@ -1,8 +1,8 @@
 import {BufferAttribute,BufferGeometry} from 'three';
 import {MeshoptSimplifier} from 'meshoptimizer';
-import {refineCurves} from '../tools/assets/v84/curves.mjs';
-import {shadeSurfaces} from '../tools/assets/v84/normals.mjs';
-import {clean} from '../tools/assets/v84/simplify.mjs';
+import {refineCurves} from '../tools/assets/v85/curves.mjs';
+import {shadeSurfaces} from '../tools/assets/v85/normals.mjs';
+import {clean} from '../tools/assets/v85/weld.mjs';
 await MeshoptSimplifier.ready;
 // Recreate the uncompressed inspection geometry from the original mesh. The GLB
 // loader may return normalized, non-float or interleaved attributes.
@@ -16,10 +16,10 @@ export function expectedMesh(mesh) {
   data[key]=values;
  }
  const curve=refineCurves(data,g.index.array,role,mesh.name);
- const shaded=shadeSurfaces(curve.data,curve.indices,role,/^EDGE__handle_[LR]__|^VERTEX__blade__/.test(mesh.name));
+ const shaded=shadeSurfaces(curve.data,curve.indices,role,/^EDGE__handle_[LR]__|^VERTEX__blade__/.test(mesh.name),!mesh.name.includes('_surface_'));
  const part=clean(shaded.data,shaded.indices);
  const ref=new BufferGeometry();
- for(const [key,name] of Object.entries(attrs))ref.setAttribute(name,new BufferAttribute(part.data[key],g.attributes[name].itemSize));
+ for(const [key,name] of Object.entries(attrs))if(part.data[key])ref.setAttribute(name,new BufferAttribute(part.data[key],g.attributes[name].itemSize));
  ref.setIndex(new BufferAttribute(part.indices,1));
  mesh.geometry=ref;
  return mesh;

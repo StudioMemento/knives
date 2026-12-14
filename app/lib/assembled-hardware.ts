@@ -1,25 +1,21 @@
 import {BufferGeometry, Matrix4, Mesh, MeshPhysicalMaterial, type Object3D} from 'three';
 import {deinterleaveGeometry,mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Only the opaque fittings with one material can share an assembled draw.
-// The individual mesh nodes remain the targets for animation, picking and macro views.
+// Static batches are built once during boot. The individual mesh nodes
+// remain the targets for animation, picking and macro views.
 export class AssembledHardware {
  private readonly parts:Mesh[];
  private readonly rest:Matrix4[];
  private readonly group:Object3D;
- private readonly cached=new Map<boolean,Mesh|null>();
- private active?:Mesh;
- private pending?:{detail:boolean; sources:BufferGeometry[]; copies:BufferGeometry[]};
- private scheduled?:number;
+ private batch?:Mesh;
  private disposed=false;
-
  constructor(group:Object3D, meshes:Mesh[], surface='metals') {
   this.group=group;
   const buckets=new Map<MeshPhysicalMaterial,Mesh[]>();
   const inverse=group.matrixWorld.clone().invert();
   for (const mesh of meshes) {
    const material=mesh.material;
-   if (mesh.userData.surface!==surface||mesh.children.length||!(material instanceof MeshPhysicalMaterial)||material.transmission>0) continue;
+   if (mesh.userData.surface!==surface||mesh.children.length||!(material instanceof MeshPhysicalMaterial)||(surface!=='handle'&&material.transmission>0)) continue;
    if (new Matrix4().multiplyMatrices(inverse,mesh.matrixWorld).determinant()<=0) continue;
    if (!buckets.has(material)) buckets.set(material,[]);
    buckets.get(material)!.push(mesh);
@@ -28,57 +24,37 @@ export class AssembledHardware {
   this.parts=largest.length>=8?largest:[];
   this.rest=this.parts.map(mesh=>new Matrix4().multiplyMatrices(inverse,mesh.matrixWorld));
  }
- get drawSavings() {return this.active?this.parts.length-1:0;}
- private schedule() {
-  // Prepare a few components between frames and keep the original parts drawable throughout.
-  const run=()=>{
-   this.scheduled=undefined;
-   const task=this.pending;
-   if (!task || this.disposed) return;
-   const start=performance.now();
-   while (task.copies.length<task.sources.length) {
-    const i=task.copies.length;
-    const copy=task.sources[i].clone();
+ get drawSavings(){return this.batch?.visible?this.parts.length-1:0;}
+ async warm(){
+  if(!this.parts.length||this.batch||this.disposed)return;
+  const copies:BufferGeometry[]=[];
+  let start=performance.now();
+  try{
+   for(let i=0;i<this.parts.length;i++){
+    const copy=this.parts[i].geometry.clone();copies.push(copy);
     deinterleaveGeometry(copy);copy.applyMatrix4(this.rest[i]);
-    task.copies.push(copy);
-    if (performance.now()-start>4) {this.schedule();return;}
+    if(performance.now()-start>4){
+     await new Promise(resolve=>window.setTimeout(resolve,0));
+     if(this.disposed)return;
+     start=performance.now();
+    }
    }
-   const merged=mergeGeometries(task.copies);
-   for (const copy of task.copies) copy.dispose();
-   this.pending=undefined;
-   if (!merged) {this.cached.set(task.detail,null);return;}
-   const batch=new Mesh(merged,this.parts[0].material);
-   batch.name='Assembled fittings';batch.visible=false;batch.castShadow=this.parts[0].castShadow;batch.receiveShadow=this.parts[0].receiveShadow;
-   batch.frustumCulled=false;batch.matrixAutoUpdate=false;
-   this.group.add(batch);this.cached.set(task.detail,batch);
-  };
-  this.scheduled=window.setTimeout(run,0);
+   const merged=mergeGeometries(copies);
+   if(!merged)return;
+   const source=this.parts[0],batch=new Mesh(merged,source.material);
+   batch.name='Static '+source.userData.surface;batch.visible=false;
+   batch.castShadow=source.castShadow;batch.receiveShadow=source.receiveShadow;
+   batch.layers.mask=source.layers.mask;batch.frustumCulled=false;batch.matrixAutoUpdate=false;
+   this.group.add(batch);this.batch=batch;
+  }finally{for(const copy of copies)copy.dispose();}
  }
- update(assembled:boolean,detail:boolean) {
-  if (!this.parts.length) return;
-  const eligible=assembled&&(this.parts[0].material as MeshPhysicalMaterial).transmission===0;
-  const batch=eligible?this.cached.get(detail)??undefined:undefined;
-  if (eligible && !this.cached.has(detail) && !this.pending) {
-   this.pending={detail,sources:this.parts.map(p=>p.geometry),copies:[]};this.schedule();
-  }
-  if (this.active===batch) return;
-  if (this.active) this.active.visible=false;
-  this.active=batch;
-  if (batch) {batch.layers.mask=this.parts[0].layers.mask;batch.visible=true;}
-  for (const part of this.parts) part.visible=!batch;
+ update(assembled:boolean){
+  if(!this.batch||this.batch.visible===assembled)return;
+  this.batch.visible=assembled;
+  for(const part of this.parts)part.visible=!assembled;
  }
- async warm(detail:boolean){
-  this.update(true,detail);
-  while(this.pending&&!this.disposed)await new Promise(resolve=>window.setTimeout(resolve,8));
-  if(!this.disposed)this.update(true,detail);
- }
- syncLayers() {if (this.active) this.active.layers.mask=this.parts[0].layers.mask;}
- dispose() {
-  this.disposed=true;
-  if (this.scheduled!==undefined) window.clearTimeout(this.scheduled);
-  for (const copy of this.pending?.copies??[]) copy.dispose();
-  for (const batch of this.cached.values()) if (batch) {batch.removeFromParent();batch.geometry.dispose();}
-  this.pending=undefined;this.cached.clear();
+ dispose(){
+  this.disposed=true;this.batch?.removeFromParent();this.batch?.geometry.dispose();this.batch=undefined;
  }
 }
 
@@ -97,7 +73,7 @@ export class ProductBatches {
   }
  }
  get drawSavings(){return this.fittings.drawSavings+this.panels.reduce((sum,p)=>sum+p.drawSavings,0);}
- update(assembled:boolean,detail:boolean){this.fittings.update(assembled,detail);for(const p of this.panels)p.update(true,detail);}
- async warm(detail:boolean){await Promise.all([this.fittings.warm(detail),...this.panels.map(p=>p.warm(detail))]);}
+ update(assembled:boolean){this.fittings.update(assembled);for(const p of this.panels)p.update(true);}
+ async warm(){await Promise.all([this.fittings.warm(),...this.panels.map(p=>p.warm())]);}
  dispose(){this.fittings.dispose();for(const p of this.panels)p.dispose();}
 }

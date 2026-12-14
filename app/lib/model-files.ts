@@ -1,8 +1,7 @@
 import {FileLoader,LoadingManager} from 'three';
 import type {ModelMeta} from './state';
 
-// Keep only the compressed downloads for other models. Geometry, mipmaps and
-// draw calls belong to the product on stage.
+// Deduplicate in-flight downloads during boot. Drop the compressed copies after parsing.
 export class ModelFiles {
  private readonly manager=new LoadingManager();
  private readonly bytes=new Map<string,Promise<ArrayBuffer>>();

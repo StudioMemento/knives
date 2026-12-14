@@ -1,0 +1,1541 @@
+[
+  {
+    "id": "HYPER",
+    "bytes": 2006124,
+    "triangles": 155864,
+    "vertices": 143384,
+    "lockedFaces": 3669,
+    "parts": [
+      {
+        "name": "HYPER__ball_L_06__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 542,
+        "vertices": 273,
+        "originalVertices": 380
+      },
+      {
+        "name": "HYPER__screw_04__low",
+        "zone": "metals",
+        "arcSplits": 41,
+        "lockedFaces": 29,
+        "triangles": 4106,
+        "vertices": 4820,
+        "originalVertices": 6094
+      },
+      {
+        "name": "HYPER__ball_L_08__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 538,
+        "vertices": 274,
+        "originalVertices": 388
+      },
+      {
+        "name": "HYPER__joint_04__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 5824,
+        "vertices": 6322,
+        "originalVertices": 8193
+      },
+      {
+        "name": "HYPER__joint_05__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 5854,
+        "vertices": 6332,
+        "originalVertices": 8232
+      },
+      {
+        "name": "HYPER__ball_L_10__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 544,
+        "vertices": 274,
+        "originalVertices": 398
+      },
+      {
+        "name": "HYPER__handle_R__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 563,
+        "triangles": 14906,
+        "vertices": 10038,
+        "originalVertices": 18513
+      },
+      {
+        "name": "HYPER__ball_R_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 522,
+        "vertices": 263,
+        "originalVertices": 375
+      },
+      {
+        "name": "HYPER__screw_01__low",
+        "zone": "metals",
+        "arcSplits": 44,
+        "lockedFaces": 23,
+        "triangles": 4104,
+        "vertices": 4732,
+        "originalVertices": 6005
+      },
+      {
+        "name": "HYPER__screw_05__low",
+        "zone": "metals",
+        "arcSplits": 52,
+        "lockedFaces": 27,
+        "triangles": 4098,
+        "vertices": 4734,
+        "originalVertices": 6005
+      },
+      {
+        "name": "HYPER__thrust_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 220,
+        "triangles": 1480,
+        "vertices": 1231,
+        "originalVertices": 1212
+      },
+      {
+        "name": "HYPER__ball_R_11__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 542,
+        "vertices": 273,
+        "originalVertices": 392
+      },
+      {
+        "name": "HYPER__ball_L_04__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 546,
+        "vertices": 275,
+        "originalVertices": 381
+      },
+      {
+        "name": "HYPER__ball_L_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 510,
+        "vertices": 257,
+        "originalVertices": 369
+      },
+      {
+        "name": "HYPER__spacer_front__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 170,
+        "triangles": 1464,
+        "vertices": 1151,
+        "originalVertices": 1347
+      },
+      {
+        "name": "HYPER__ball_R_04__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 534,
+        "vertices": 269,
+        "originalVertices": 377
+      },
+      {
+        "name": "HYPER__ball_R_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 544,
+        "vertices": 274,
+        "originalVertices": 413
+      },
+      {
+        "name": "HYPER__ball_L_03__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 534,
+        "vertices": 272,
+        "originalVertices": 397
+      },
+      {
+        "name": "HYPER__ball_L_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 514,
+        "vertices": 259,
+        "originalVertices": 367
+      },
+      {
+        "name": "HYPER__ball_R_12__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 792,
+        "vertices": 402,
+        "originalVertices": 936
+      },
+      {
+        "name": "HYPER__pivot_R__low",
+        "zone": "metals",
+        "arcSplits": 82,
+        "lockedFaces": 0,
+        "triangles": 2422,
+        "vertices": 2475,
+        "originalVertices": 3230
+      },
+      {
+        "name": "HYPER__ball_L_05__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 530,
+        "vertices": 270,
+        "originalVertices": 376
+      },
+      {
+        "name": "HYPER__ball_L_07__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 538,
+        "vertices": 271,
+        "originalVertices": 420
+      },
+      {
+        "name": "HYPER__ball_R_10__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 530,
+        "vertices": 267,
+        "originalVertices": 371
+      },
+      {
+        "name": "HYPER__ball_R_06__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 546,
+        "vertices": 275,
+        "originalVertices": 403
+      },
+      {
+        "name": "HYPER__spacer_rear__low",
+        "zone": "metals",
+        "arcSplits": 7,
+        "lockedFaces": 58,
+        "triangles": 1514,
+        "vertices": 1849,
+        "originalVertices": 2384
+      },
+      {
+        "name": "HYPER__blade__low",
+        "zone": "blade",
+        "arcSplits": 0,
+        "lockedFaces": 386,
+        "triangles": 10218,
+        "vertices": 8312,
+        "originalVertices": 11992
+      },
+      {
+        "name": "HYPER__joint_06__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 6152,
+        "vertices": 6530,
+        "originalVertices": 8901
+      },
+      {
+        "name": "HYPER__screw_06__low",
+        "zone": "metals",
+        "arcSplits": 34,
+        "lockedFaces": 24,
+        "triangles": 4138,
+        "vertices": 4803,
+        "originalVertices": 6201
+      },
+      {
+        "name": "HYPER__ball_R_05__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 520,
+        "vertices": 262,
+        "originalVertices": 370
+      },
+      {
+        "name": "HYPER__ball_L_11__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 520,
+        "vertices": 262,
+        "originalVertices": 368
+      },
+      {
+        "name": "HYPER__tail_spacer__low",
+        "zone": "metals",
+        "arcSplits": 1,
+        "lockedFaces": 71,
+        "triangles": 1228,
+        "vertices": 908,
+        "originalVertices": 1737
+      },
+      {
+        "name": "HYPER__bearing_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 355,
+        "triangles": 5504,
+        "vertices": 4456,
+        "originalVertices": 5253
+      },
+      {
+        "name": "HYPER__clip_screw__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 2466,
+        "vertices": 2688,
+        "originalVertices": 3508
+      },
+      {
+        "name": "HYPER__ball_R_09__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 534,
+        "vertices": 270,
+        "originalVertices": 385
+      },
+      {
+        "name": "HYPER__clip__low",
+        "zone": "metals",
+        "arcSplits": 15,
+        "lockedFaces": 248,
+        "triangles": 4530,
+        "vertices": 3554,
+        "originalVertices": 8281
+      },
+      {
+        "name": "HYPER__screw_02__low",
+        "zone": "metals",
+        "arcSplits": 45,
+        "lockedFaces": 28,
+        "triangles": 4092,
+        "vertices": 4770,
+        "originalVertices": 6062
+      },
+      {
+        "name": "HYPER__pivot_L__low",
+        "zone": "metals",
+        "arcSplits": 70,
+        "lockedFaces": 0,
+        "triangles": 2640,
+        "vertices": 2546,
+        "originalVertices": 3492
+      },
+      {
+        "name": "HYPER__handle_L__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 797,
+        "triangles": 21304,
+        "vertices": 19154,
+        "originalVertices": 30052
+      },
+      {
+        "name": "HYPER__ball_L_09__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 530,
+        "vertices": 267,
+        "originalVertices": 389
+      },
+      {
+        "name": "HYPER__screw_03__low",
+        "zone": "metals",
+        "arcSplits": 31,
+        "lockedFaces": 24,
+        "triangles": 4052,
+        "vertices": 4700,
+        "originalVertices": 6035
+      },
+      {
+        "name": "HYPER__joint_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 6396,
+        "vertices": 6898,
+        "originalVertices": 8775
+      },
+      {
+        "name": "HYPER__thrust_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 228,
+        "triangles": 1478,
+        "vertices": 1224,
+        "originalVertices": 1224
+      },
+      {
+        "name": "HYPER__ball_L_12__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 536,
+        "vertices": 273,
+        "originalVertices": 396
+      },
+      {
+        "name": "HYPER__joint_03__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 6058,
+        "vertices": 6504,
+        "originalVertices": 8451
+      },
+      {
+        "name": "HYPER__joint_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 6060,
+        "vertices": 6460,
+        "originalVertices": 8507
+      },
+      {
+        "name": "HYPER__ball_R_03__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 546,
+        "vertices": 275,
+        "originalVertices": 382
+      },
+      {
+        "name": "HYPER__stop_pin__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 958,
+        "vertices": 673,
+        "originalVertices": 733
+      },
+      {
+        "name": "HYPER__ball_R_07__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 534,
+        "vertices": 272,
+        "originalVertices": 383
+      },
+      {
+        "name": "HYPER__bearing_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 388,
+        "triangles": 5626,
+        "vertices": 4638,
+        "originalVertices": 5494
+      },
+      {
+        "name": "HYPER__tail_insert__low",
+        "zone": "metals",
+        "arcSplits": 155,
+        "lockedFaces": 30,
+        "triangles": 4130,
+        "vertices": 4280,
+        "originalVertices": 5316
+      },
+      {
+        "name": "HYPER__ball_R_08__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 536,
+        "vertices": 273,
+        "originalVertices": 407
+      }
+    ]
+  },
+  {
+    "id": "VERTEX",
+    "bytes": 236172,
+    "triangles": 17909,
+    "vertices": 12662,
+    "lockedFaces": 1977,
+    "parts": [
+      {
+        "name": "VERTEX__clip_screw_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 10,
+        "triangles": 558,
+        "vertices": 390,
+        "originalVertices": 450
+      },
+      {
+        "name": "VERTEX__stop_pin__low",
+        "zone": "metals",
+        "arcSplits": 3,
+        "lockedFaces": 47,
+        "triangles": 290,
+        "vertices": 246,
+        "originalVertices": 266
+      },
+      {
+        "name": "VERTEX__handle_R__low",
+        "zone": "handle",
+        "arcSplits": 261,
+        "lockedFaces": 734,
+        "triangles": 5376,
+        "vertices": 3630,
+        "originalVertices": 4142
+      },
+      {
+        "name": "VERTEX__clip_screw_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 10,
+        "triangles": 558,
+        "vertices": 393,
+        "originalVertices": 462
+      },
+      {
+        "name": "VERTEX__handle_pin_02__low",
+        "zone": "metals",
+        "arcSplits": 41,
+        "lockedFaces": 22,
+        "triangles": 1040,
+        "vertices": 690,
+        "originalVertices": 813
+      },
+      {
+        "name": "VERTEX__thumb_stud__low",
+        "zone": "metals",
+        "arcSplits": 2,
+        "lockedFaces": 318,
+        "triangles": 640,
+        "vertices": 804,
+        "originalVertices": 730
+      },
+      {
+        "name": "VERTEX__blade__low",
+        "zone": "blade",
+        "arcSplits": 5,
+        "lockedFaces": 34,
+        "triangles": 352,
+        "vertices": 414,
+        "originalVertices": 473
+      },
+      {
+        "name": "VERTEX__handle_pin_03__low",
+        "zone": "metals",
+        "arcSplits": 41,
+        "lockedFaces": 22,
+        "triangles": 1040,
+        "vertices": 690,
+        "originalVertices": 813
+      },
+      {
+        "name": "VERTEX__pivot_L__low",
+        "zone": "metals",
+        "arcSplits": 1,
+        "lockedFaces": 22,
+        "triangles": 258,
+        "vertices": 155,
+        "originalVertices": 230
+      },
+      {
+        "name": "VERTEX__pivot_R__low",
+        "zone": "metals",
+        "arcSplits": 41,
+        "lockedFaces": 32,
+        "triangles": 872,
+        "vertices": 592,
+        "originalVertices": 787
+      },
+      {
+        "name": "VERTEX__clip__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 11,
+        "triangles": 419,
+        "vertices": 302,
+        "originalVertices": 357
+      },
+      {
+        "name": "VERTEX__handle_pin_01__low",
+        "zone": "metals",
+        "arcSplits": 41,
+        "lockedFaces": 22,
+        "triangles": 1040,
+        "vertices": 690,
+        "originalVertices": 813
+      },
+      {
+        "name": "VERTEX__handle_L__low",
+        "zone": "handle",
+        "arcSplits": 214,
+        "lockedFaces": 693,
+        "triangles": 5466,
+        "vertices": 3666,
+        "originalVertices": 4137
+      }
+    ]
+  },
+  {
+    "id": "QUAD",
+    "bytes": 272272,
+    "triangles": 21288,
+    "vertices": 15626,
+    "lockedFaces": 8380,
+    "parts": [
+      {
+        "name": "QUAD__spacer_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "QUAD__tail_screw_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 64,
+        "triangles": 286,
+        "vertices": 346,
+        "originalVertices": 733
+      },
+      {
+        "name": "QUAD__pivot_R__low",
+        "zone": "metals",
+        "arcSplits": 30,
+        "lockedFaces": 44,
+        "triangles": 250,
+        "vertices": 205,
+        "originalVertices": 251
+      },
+      {
+        "name": "QUAD__pivot_mount_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "QUAD__stop_screw_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 62,
+        "vertices": 49,
+        "originalVertices": 128
+      },
+      {
+        "name": "QUAD__tail_screw_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 63,
+        "triangles": 286,
+        "vertices": 345,
+        "originalVertices": 769
+      },
+      {
+        "name": "QUAD__spacer_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 44
+      },
+      {
+        "name": "QUAD__pivot_L__low",
+        "zone": "metals",
+        "arcSplits": 12,
+        "lockedFaces": 11,
+        "triangles": 358,
+        "vertices": 358,
+        "originalVertices": 825
+      },
+      {
+        "name": "QUAD__pivot_mount_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 44
+      },
+      {
+        "name": "QUAD__handle_L__low",
+        "zone": "handle",
+        "arcSplits": 55,
+        "lockedFaces": 2771,
+        "triangles": 5620,
+        "vertices": 3929,
+        "originalVertices": 8756
+      },
+      {
+        "name": "QUAD__thumb_stud_R__low",
+        "zone": "metals",
+        "arcSplits": 30,
+        "lockedFaces": 28,
+        "triangles": 730,
+        "vertices": 525,
+        "originalVertices": 1088
+      },
+      {
+        "name": "QUAD__thumb_stud_L__low",
+        "zone": "metals",
+        "arcSplits": 30,
+        "lockedFaces": 28,
+        "triangles": 730,
+        "vertices": 525,
+        "originalVertices": 1088
+      },
+      {
+        "name": "QUAD__blade__low",
+        "zone": "blade",
+        "arcSplits": 4,
+        "lockedFaces": 564,
+        "triangles": 1650,
+        "vertices": 1167,
+        "originalVertices": 1114
+      },
+      {
+        "name": "QUAD__middle_screw_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 64,
+        "triangles": 286,
+        "vertices": 352,
+        "originalVertices": 775
+      },
+      {
+        "name": "QUAD__middle_screw_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 64,
+        "triangles": 286,
+        "vertices": 343,
+        "originalVertices": 788
+      },
+      {
+        "name": "QUAD__liner_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 2192,
+        "triangles": 2936,
+        "vertices": 1784,
+        "originalVertices": 1872
+      },
+      {
+        "name": "QUAD__clip__low",
+        "zone": "metals",
+        "arcSplits": 9,
+        "lockedFaces": 112,
+        "triangles": 1806,
+        "vertices": 1337,
+        "originalVertices": 2599
+      },
+      {
+        "name": "QUAD__clip_screw_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 64,
+        "triangles": 310,
+        "vertices": 364,
+        "originalVertices": 790
+      },
+      {
+        "name": "QUAD__handle_R__low",
+        "zone": "handle",
+        "arcSplits": 18,
+        "lockedFaces": 2247,
+        "triangles": 5222,
+        "vertices": 3482,
+        "originalVertices": 4094
+      },
+      {
+        "name": "QUAD__clip_screw_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 64,
+        "triangles": 310,
+        "vertices": 355,
+        "originalVertices": 771
+      },
+      {
+        "name": "QUAD__spacer_03__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      }
+    ]
+  },
+  {
+    "id": "EDGE",
+    "bytes": 587920,
+    "triangles": 58514,
+    "vertices": 38271,
+    "lockedFaces": 6302,
+    "parts": [
+      {
+        "name": "EDGE__handle_L__low",
+        "zone": "handle",
+        "arcSplits": 167,
+        "lockedFaces": 1339,
+        "triangles": 9254,
+        "vertices": 5786,
+        "originalVertices": 10272
+      },
+      {
+        "name": "EDGE__liner_R__low",
+        "zone": "metals",
+        "arcSplits": 489,
+        "lockedFaces": 1256,
+        "triangles": 10052,
+        "vertices": 7034,
+        "originalVertices": 11499
+      },
+      {
+        "name": "EDGE__screw_tail_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 1818,
+        "vertices": 1022,
+        "originalVertices": 2229
+      },
+      {
+        "name": "EDGE__tail_loop__low",
+        "zone": "metals",
+        "arcSplits": 94,
+        "lockedFaces": 442,
+        "triangles": 2364,
+        "vertices": 1849,
+        "originalVertices": 2587
+      },
+      {
+        "name": "EDGE__screw_middle_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 1818,
+        "vertices": 1013,
+        "originalVertices": 2210
+      },
+      {
+        "name": "EDGE__lock_pin__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 40,
+        "vertices": 44,
+        "originalVertices": 66
+      },
+      {
+        "name": "EDGE__screw_tail_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 1818,
+        "vertices": 1126,
+        "originalVertices": 2357
+      },
+      {
+        "name": "EDGE__screw_middle_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 1818,
+        "vertices": 1114,
+        "originalVertices": 2364
+      },
+      {
+        "name": "EDGE__blade__low",
+        "zone": "blade",
+        "arcSplits": 10,
+        "lockedFaces": 133,
+        "triangles": 4192,
+        "vertices": 2985,
+        "originalVertices": 4719
+      },
+      {
+        "name": "EDGE__pivot_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 574,
+        "vertices": 321,
+        "originalVertices": 558
+      },
+      {
+        "name": "EDGE__tail_spacer__low",
+        "zone": "metals",
+        "arcSplits": 24,
+        "lockedFaces": 228,
+        "triangles": 1684,
+        "vertices": 1352,
+        "originalVertices": 2198
+      },
+      {
+        "name": "EDGE__pivot_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 30,
+        "triangles": 1762,
+        "vertices": 954,
+        "originalVertices": 2089
+      },
+      {
+        "name": "EDGE__lock_bar__low",
+        "zone": "metals",
+        "arcSplits": 105,
+        "lockedFaces": 269,
+        "triangles": 2018,
+        "vertices": 1554,
+        "originalVertices": 2428
+      },
+      {
+        "name": "EDGE__handle_R__low",
+        "zone": "handle",
+        "arcSplits": 166,
+        "lockedFaces": 1236,
+        "triangles": 9252,
+        "vertices": 5199,
+        "originalVertices": 10236
+      },
+      {
+        "name": "EDGE__liner_L__low",
+        "zone": "metals",
+        "arcSplits": 488,
+        "lockedFaces": 1219,
+        "triangles": 10050,
+        "vertices": 6918,
+        "originalVertices": 9518
+      }
+    ]
+  },
+  {
+    "id": "TRIS",
+    "bytes": 647016,
+    "triangles": 60500,
+    "vertices": 37965,
+    "lockedFaces": 22633,
+    "parts": [
+      {
+        "name": "TRIS__handle_R_surface_030__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_L_surface_016__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_L_surface_064__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_R_surface_032__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_L_surface_001__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_R_surface_033__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_L_surface_013__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_R_surface_025__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_R_surface_023__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_R_surface_026__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__screw_03_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__handle_R_surface_018__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_L_surface_008__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__spacer_01__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "TRIS__clip_back__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 388,
+        "triangles": 1000,
+        "vertices": 585,
+        "originalVertices": 567
+      },
+      {
+        "name": "TRIS__handle_L_surface_015__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 1224,
+        "vertices": 773,
+        "originalVertices": 835
+      },
+      {
+        "name": "TRIS__handle_R_surface_029__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_R_surface_028__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_R_surface_020__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_L_surface_062__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__screw_01_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__handle_L_surface_003__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_L_surface_009__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__clip_screw_01__low",
+        "zone": "metals",
+        "arcSplits": 72,
+        "lockedFaces": 48,
+        "triangles": 396,
+        "vertices": 310,
+        "originalVertices": 278
+      },
+      {
+        "name": "TRIS__handle_R_surface_021__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_R_surface_035__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__spacer_02__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "TRIS__clip_front__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 388,
+        "triangles": 1000,
+        "vertices": 585,
+        "originalVertices": 567
+      },
+      {
+        "name": "TRIS__pivot_R_socket__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 776,
+        "vertices": 616,
+        "originalVertices": 1060
+      },
+      {
+        "name": "TRIS__stop_pin_cap_L__low",
+        "zone": "metals",
+        "arcSplits": 98,
+        "lockedFaces": 36,
+        "triangles": 394,
+        "vertices": 237,
+        "originalVertices": 164
+      },
+      {
+        "name": "TRIS__handle_R_surface_027__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__spacer_03__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "TRIS__handle_R_surface_024__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_L_surface_007__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_L_surface_011__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__pivot_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 4622,
+        "vertices": 2756,
+        "originalVertices": 4540
+      },
+      {
+        "name": "TRIS__pivot_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 4622,
+        "vertices": 2753,
+        "originalVertices": 3945
+      },
+      {
+        "name": "TRIS__handle_R_surface_019__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__pivot_R_socket_floor__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 2,
+        "vertices": 4,
+        "originalVertices": 4
+      },
+      {
+        "name": "TRIS__handle_L_surface_014__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__clip_edge__low",
+        "zone": "metals",
+        "arcSplits": 98,
+        "lockedFaces": 0,
+        "triangles": 988,
+        "vertices": 986,
+        "originalVertices": 893
+      },
+      {
+        "name": "TRIS__clip_screw_02__low",
+        "zone": "metals",
+        "arcSplits": 72,
+        "lockedFaces": 48,
+        "triangles": 396,
+        "vertices": 310,
+        "originalVertices": 268
+      },
+      {
+        "name": "TRIS__screw_01_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__handle_R_surface_034__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_L_surface_004__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__stop_pin__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 32,
+        "vertices": 32,
+        "originalVertices": 42
+      },
+      {
+        "name": "TRIS__handle_L_surface_005__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__handle_L_surface_012__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__pivot_L_socket_floor__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 2,
+        "vertices": 4,
+        "originalVertices": 4
+      },
+      {
+        "name": "TRIS__handle_R_surface_022__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_L__low",
+        "zone": "handle",
+        "arcSplits": 25,
+        "lockedFaces": 10403,
+        "triangles": 13122,
+        "vertices": 7545,
+        "originalVertices": 8333
+      },
+      {
+        "name": "TRIS__screw_03_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__pivot_axle__low",
+        "zone": "metals",
+        "arcSplits": 40,
+        "lockedFaces": 120,
+        "triangles": 280,
+        "vertices": 280,
+        "originalVertices": 244
+      },
+      {
+        "name": "TRIS__blade__low",
+        "zone": "blade",
+        "arcSplits": 52,
+        "lockedFaces": 764,
+        "triangles": 2788,
+        "vertices": 2152,
+        "originalVertices": 1933
+      },
+      {
+        "name": "TRIS__handle_L_surface_006__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 240
+      },
+      {
+        "name": "TRIS__screw_02_L__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__stop_pin_cap_R__low",
+        "zone": "metals",
+        "arcSplits": 98,
+        "lockedFaces": 36,
+        "triangles": 394,
+        "vertices": 237,
+        "originalVertices": 171
+      },
+      {
+        "name": "TRIS__pivot_L_socket__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 776,
+        "vertices": 616,
+        "originalVertices": 1082
+      },
+      {
+        "name": "TRIS__handle_R_surface_065__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 1224,
+        "vertices": 773,
+        "originalVertices": 840
+      },
+      {
+        "name": "TRIS__handle_L_surface_063__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_L_surface_002__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 256,
+        "vertices": 160,
+        "originalVertices": 180
+      },
+      {
+        "name": "TRIS__handle_L_surface_010__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__screw_02_R__low",
+        "zone": "metals",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 118,
+        "vertices": 157,
+        "originalVertices": 241
+      },
+      {
+        "name": "TRIS__handle_R_surface_031__low",
+        "zone": "handle",
+        "arcSplits": 0,
+        "lockedFaces": 0,
+        "triangles": 384,
+        "vertices": 240,
+        "originalVertices": 260
+      },
+      {
+        "name": "TRIS__handle_R__low",
+        "zone": "handle",
+        "arcSplits": 21,
+        "lockedFaces": 10402,
+        "triangles": 13114,
+        "vertices": 7533,
+        "originalVertices": 8338
+      }
+    ]
+  }
+]

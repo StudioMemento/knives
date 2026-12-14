@@ -43,7 +43,7 @@ const fragment = `
        +.74*contactPair(p,stepUV*vec2(-.35,1.37),z,span*1.52);
    occ*=.73;
   #endif
-  return 1.-contactWeight*min(.42,.154*occ);
+  return 1.-contactWeight*min(.46,.185*occ);
  }
  uniform vec3 handoff;
 
@@ -183,6 +183,15 @@ export function createProductPost(renderer: THREE.WebGLRenderer, studioOnly: boo
    product.setSize(Math.round(w*scale), Math.round(h*scale));
    ground.setSize(w, h);
    uniforms.pixel.value.set(1/product.width, 1/product.height);
+  },
+  // Three caches refraction per camera and viewport. Allocate the texture
+  // on the actual product target once before the visitor can start cycling.
+  warmTransmission(scene:THREE.Scene,camera:THREE.PerspectiveCamera,layer:number){
+   const mask=camera.layers.mask,old=renderer.getRenderTarget();
+   try{
+    camera.layers.set(layer);
+    renderer.setRenderTarget(product);renderer.clear();renderer.render(scene,camera);
+   }finally{camera.layers.mask=mask;renderer.setRenderTarget(old);}
   },
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, tint: number, power: number, productLayer: number,
    revision: number, shadowRevision: number, edge = 0, side = 0, direction = 0, contact = 1, useShadow = true) {

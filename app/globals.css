@@ -193,7 +193,7 @@ h1,h2,h3,p{margin:0}
 .control-dock button:focus-visible svg,.choice:focus-visible .sample {opacity:.72}
 .sample-outline {display:block;position:relative;width:var(--swatch);aspect-ratio:1;background:color-mix(in srgb,var(--ring-pale) 62%,#242628)}
 .sample {position:absolute;inset:1px;display:block;background-color:#55585b}
-.sample.atlas {background-image:url('/ui/catalogue-v78.webp');background-size:600% 3000%;background-repeat:no-repeat}
+.sample.atlas {background-image:url('/ui/catalogue-v85.webp');background-size:600% 3000%;background-repeat:no-repeat}
 .choice.style .sample-outline,.choice.style .sample {clip-path:polygon(22% 0,100% 0,100% 78%,78% 100%,0 100%,0 22%)}
 .choice[aria-pressed=true] .sample-outline {background:var(--ring-light)}
 .choice[aria-pressed=true] .sample {inset:2px}
@@ -337,13 +337,6 @@ h1,h2,h3,p{margin:0}
 @media (max-height:500px) and (orientation:landscape) {
  .bottom-veil {--veil-lead:18px}
 }
-/* Reuse the reel while a requested product is being prepared. */
-.experience[data-fetching=true] .autoplay-reel {height:3px;overflow:hidden}
-.experience[data-fetching=true] .autoplay-reel::after {content:"";position:absolute;inset:0 auto 0 0;width:38%;background:linear-gradient(90deg,transparent,var(--ring-light),transparent);animation:streaming 1.35s linear infinite}
-.experience[data-load-error=true] .autoplay-reel {background:#ff7950}
-@keyframes streaming {from{transform:translateX(-100%)}to{transform:translateX(265%)}}
-@media (prefers-reduced-motion:reduce){.experience[data-fetching=true] .autoplay-reel::after{animation:none;width:100%}}
-
 .still-gallery {
  position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
  padding:max(26px,env(safe-area-inset-top)) 0 max(18px,env(safe-area-inset-bottom));

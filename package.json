@@ -1,6 +1,6 @@
 {
   "name": "knifeshowroom",
-  "version": "0.84.0",
+  "version": "0.85.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,8 +8,8 @@
     "build": "next build",
     "start": "node scripts/preview.mjs",
     "check": "tsc --noEmit",
-    "test": "node scripts/check-experience.mjs && node tools/assets/check-runtime-sampling.mjs && node scripts/check-presentation.mjs && node scripts/check-cinematic.mjs && node scripts/check-stage.mjs && node scripts/check-pbr.mjs && node scripts/check-mesh-lod.mjs && node scripts/check-orbital-stage.mjs && node tools/assets/v84/audit.mjs v84 && node scripts/check-polish.mjs",
-    "models": "node tools/assets/v84/export.mjs && node tools/assets/shot-outlines.mjs && node tools/assets/v84/audit.mjs v84 tools/assets/v84/quality.json"
+    "test": "node scripts/check-experience.mjs && node tools/assets/check-runtime-sampling.mjs && node scripts/check-presentation.mjs && node scripts/check-cinematic.mjs && node scripts/check-stage.mjs && node scripts/check-pbr.mjs && node scripts/check-geometry.mjs && node scripts/check-orbital-stage.mjs && node tools/assets/v85/audit.mjs v85 && node scripts/check-polish.mjs",
+    "models": "node tools/assets/v85/export.mjs && node tools/assets/shot-outlines.mjs && node tools/assets/v85/audit.mjs v85 tools/assets/v85/quality.json"
   },
   "engines": {
     "node": "24.x"

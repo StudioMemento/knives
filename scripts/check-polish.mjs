@@ -26,7 +26,7 @@ for(const compact of [false,true])for(const [a,b,want] of [[[4,2],[4,2],4],[[4,2
  p.dispose();
 }
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
-const fields=gunzipSync(read('public/finishes/v84/relief.bin'));
+const fields=gunzipSync(read('public/finishes/v85/relief.bin'));
 let offset=0;
 const unique=new Set();
 for(const [i,name] of RELIEF.entries()){
@@ -35,7 +35,7 @@ for(const [i,name] of RELIEF.entries()){
 }
 assert.equal(offset,fields.length);assert.equal(unique.size,RELIEF.length);
 for(const id of KNIVES){
- const still=read('public/still/v84/'+id.toLowerCase()+'.webp');
+ const still=read('public/still/v85/'+id.toLowerCase()+'.webp');
  assert.equal(still.toString('ascii',8,12),'WEBP');
  for(const role of SURFACES){
   const row=PROFILES[id][role];
